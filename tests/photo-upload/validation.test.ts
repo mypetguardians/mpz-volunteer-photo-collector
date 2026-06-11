@@ -51,9 +51,21 @@ describe("validateMetadata", () => {
       validateMetadata({ ...validMetadata, shelterName: "   " }),
     ).toThrow("보호센터명을 입력해 주세요.");
   });
+
+  it("rejects a non-empty honeypot", () => {
+    expect(() =>
+      validateMetadata({ ...validMetadata, honeypot: "spam" }),
+    ).toThrow("자동 제출이 감지되었습니다.");
+  });
 });
 
 describe("validateFiles", () => {
+  it("accepts an ordinary JPEG file", () => {
+    const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+
+    expect(validateFiles([file])).toEqual([file]);
+  });
+
   it("rejects more than ten photos", () => {
     const files = Array.from(
       { length: 11 },
