@@ -5,6 +5,7 @@ out/
 .env.local
 .env.*.local
 coverage/
+tsconfig.tsbuildinfo
 .DS_Store
 .superpowers/
 .worktrees/
