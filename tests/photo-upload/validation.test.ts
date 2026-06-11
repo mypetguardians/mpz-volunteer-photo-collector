@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  validateFiles,
+  validateMetadata,
+  watermarkLabel,
+} from "@/lib/photo-upload/validation";
+
+const validMetadata = {
+  submissionId: "123e4567-e89b-42d3-a456-426614174000",
+  shelterName: "행복센터",
+  animalName: "봄이",
+  photographerName: "김봉사",
+  organizationName: "",
+  directPhotoConsent: true,
+  promotionConsent: true,
+  honeypot: "",
+  photoCount: 2,
+};
+
+describe("validateMetadata", () => {
+  it("trims valid metadata and accepts both required consents", () => {
+    expect(
+      validateMetadata({
+        ...validMetadata,
+        shelterName: " 행복센터 ",
+        animalName: " 봄이 ",
+        photographerName: " 김봉사 ",
+        organizationName: " MPZ 봉사단 ",
+      }),
+    ).toEqual({
+      ...validMetadata,
+      shelterName: "행복센터",
+      animalName: "봄이",
+      photographerName: "김봉사",
+      organizationName: "MPZ 봉사단",
+    });
+  });
+
+  it.each([
+    ["directPhotoConsent", false],
+    ["promotionConsent", false],
+  ] as const)("rejects when %s is not accepted", (field, value) => {
+    expect(() =>
+      validateMetadata({ ...validMetadata, [field]: value }),
+    ).toThrow("동의");
+  });
+
+  it("returns an actionable Korean error for invalid metadata", () => {
+    expect(() =>
+      validateMetadata({ ...validMetadata, shelterName: "   " }),
+    ).toThrow("보호센터명을 입력해 주세요.");
+  });
+});
+
+describe("validateFiles", () => {
+  it("rejects more than ten photos", () => {
+    const files = Array.from(
+      { length: 11 },
+      (_, index) => new File(["x"], `${index}.jpg`, { type: "image/jpeg" }),
+    );
+
+    expect(() => validateFiles(files)).toThrow("사진은 최대 10장");
+  });
+
+  it("rejects a source file over 15 MB", () => {
+    const file = new File(
+      [new Uint8Array(15 * 1024 * 1024 + 1)],
+      "large.jpg",
+      { type: "image/jpeg" },
+    );
+
+    expect(() => validateFiles([file])).toThrow("15MB 이하");
+  });
+
+  it("rejects an unsupported MIME type", () => {
+    const file = new File(["x"], "photo.gif", { type: "image/gif" });
+
+    expect(() => validateFiles([file])).toThrow(
+      "JPEG, PNG, WebP, HEIC 또는 HEIF",
+    );
+  });
+
+  it.each(["vacation.HEIC", "vacation.heif"])(
+    "accepts a blank-MIME mobile HEIC file named %s",
+    (name) => {
+      const file = new File(["x"], name, { type: "" });
+
+      expect(validateFiles([file])).toEqual([file]);
+    },
+  );
+
+  it("rejects an unrelated blank-MIME file", () => {
+    const file = new File(["x"], "notes.txt", { type: "" });
+
+    expect(() => validateFiles([file])).toThrow(
+      "JPEG, PNG, WebP, HEIC 또는 HEIF",
+    );
+  });
+});
+
+describe("watermarkLabel", () => {
+  it("formats the label with an organization", () => {
+    expect(watermarkLabel(" MPZ 봉사단 ", " 김봉사 ")).toBe(
+      "MPZ 봉사단 / 김봉사",
+    );
+  });
+
+  it("formats the label with the photographer only", () => {
+    expect(watermarkLabel("   ", " 김봉사 ")).toBe("김봉사");
+  });
+});

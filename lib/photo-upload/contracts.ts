@@ -1,0 +1,33 @@
+export type SubmissionMetadata = {
+  submissionId: string;
+  shelterName: string;
+  animalName: string;
+  photographerName: string;
+  organizationName: string;
+  directPhotoConsent: true;
+  promotionConsent: true;
+  honeypot: string;
+  photoCount: number;
+};
+
+export type UploadVariant = "original" | "watermarked";
+
+export type StartResponse = {
+  ok: true;
+  uploadSession: string;
+  folderUrl: string;
+  startedAt: string;
+};
+
+export type UploadImageRequest = {
+  submissionId: string;
+  uploadSession: string;
+  photoIndex: number;
+  variant: UploadVariant;
+  base64: string;
+};
+
+export type CompleteRequest = {
+  submissionId: string;
+  uploadSession: string;
+};
