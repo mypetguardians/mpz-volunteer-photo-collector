@@ -4,6 +4,7 @@ import {
   blobToBase64,
   calculateDimensions,
   encodingAttempts,
+  fitWatermarkLabel,
   nextEncodingAttempt,
   watermarkMetrics,
 } from "@/lib/photo-upload/client-image";
@@ -82,6 +83,50 @@ describe("watermarkMetrics", () => {
       horizontalPadding: 14,
       verticalPadding: 10,
     });
+  });
+});
+
+describe("fitWatermarkLabel", () => {
+  const measureText = (text: string, fontSize: number) =>
+    text.length * fontSize;
+
+  it("reduces font size before truncating a long label", () => {
+    expect(
+      fitWatermarkLabel("1234567890", 150, 20, 12, measureText),
+    ).toEqual({
+      text: "1234567890",
+      fontSize: 15,
+      textWidth: 150,
+    });
+  });
+
+  it("ellipsizes at the minimum font size when shrinking is not enough", () => {
+    expect(
+      fitWatermarkLabel("12345678901234567890", 96, 20, 12, measureText),
+    ).toEqual({
+      text: "12345...",
+      fontSize: 12,
+      textWidth: 96,
+    });
+  });
+
+  it("fits a maximum-length label inside both safe margins on a small image", () => {
+    const imageWidth = 320;
+    const metrics = watermarkMetrics(imageWidth, 240);
+    const maxTextWidth =
+      imageWidth - metrics.margin * 2 - metrics.horizontalPadding * 2;
+    const fitted = fitWatermarkLabel(
+      "가".repeat(80) + " / " + "나".repeat(60),
+      maxTextWidth,
+      metrics.fontSize,
+      12,
+      measureText,
+    );
+    const boxWidth = fitted.textWidth + metrics.horizontalPadding * 2;
+    const x = imageWidth - metrics.margin - boxWidth;
+
+    expect(x).toBeGreaterThanOrEqual(metrics.margin);
+    expect(x + boxWidth).toBe(imageWidth - metrics.margin);
   });
 });
 

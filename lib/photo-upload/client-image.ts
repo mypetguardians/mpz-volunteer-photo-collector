@@ -94,6 +94,48 @@ export function watermarkMetrics(
   };
 }
 
+export function fitWatermarkLabel(
+  label: string,
+  maxTextWidth: number,
+  initialFontSize: number,
+  minFontSize: number,
+  measureText: (text: string, fontSize: number) => number,
+): { text: string; fontSize: number; textWidth: number } {
+  const minimum = Math.min(initialFontSize, minFontSize);
+
+  for (
+    let fontSize = initialFontSize;
+    fontSize >= minimum;
+    fontSize -= 1
+  ) {
+    const textWidth = measureText(label, fontSize);
+    if (textWidth <= maxTextWidth) {
+      return { text: label, fontSize, textWidth };
+    }
+  }
+
+  const characters = Array.from(label);
+  const ellipsis = "...";
+
+  while (characters.length > 0) {
+    const text = `${characters.join("")}${ellipsis}`;
+    const textWidth = measureText(text, minimum);
+
+    if (textWidth <= maxTextWidth) {
+      return { text, fontSize: minimum, textWidth };
+    }
+
+    characters.pop();
+  }
+
+  const textWidth = measureText(ellipsis, minimum);
+  return {
+    text: textWidth <= maxTextWidth ? ellipsis : "",
+    fontSize: minimum,
+    textWidth: textWidth <= maxTextWidth ? textWidth : 0,
+  };
+}
+
 function isHeic(file: File): boolean {
   return (
     /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
@@ -191,11 +233,24 @@ function drawWatermark(
   label: string,
 ): void {
   const metrics = watermarkMetrics(width, height);
-  context.font = `600 ${metrics.fontSize}px Arial, sans-serif`;
+  const maxTextWidth = Math.max(
+    0,
+    width - metrics.margin * 2 - metrics.horizontalPadding * 2,
+  );
+  const fitted = fitWatermarkLabel(
+    label,
+    maxTextWidth,
+    metrics.fontSize,
+    12,
+    (text, fontSize) => {
+      context.font = `600 ${fontSize}px Arial, sans-serif`;
+      return context.measureText(text).width;
+    },
+  );
+  context.font = `600 ${fitted.fontSize}px Arial, sans-serif`;
 
-  const textWidth = context.measureText(label).width;
-  const boxWidth = textWidth + metrics.horizontalPadding * 2;
-  const boxHeight = metrics.fontSize + metrics.verticalPadding * 2;
+  const boxWidth = fitted.textWidth + metrics.horizontalPadding * 2;
+  const boxHeight = fitted.fontSize + metrics.verticalPadding * 2;
   const x = width - metrics.margin - boxWidth;
   const y = height - metrics.margin - boxHeight;
 
@@ -213,7 +268,7 @@ function drawWatermark(
   context.fillStyle = "#fff";
   context.textBaseline = "middle";
   context.fillText(
-    label,
+    fitted.text,
     x + metrics.horizontalPadding,
     y + boxHeight / 2,
   );
