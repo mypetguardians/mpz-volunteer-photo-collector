@@ -243,7 +243,6 @@ The Next.js deployment requires:
 ```text
 GOOGLE_APPS_SCRIPT_URL
 GOOGLE_APPS_SCRIPT_SECRET
-UPLOAD_SESSION_SIGNING_SECRET
 ```
 
 The Apps Script project uses Script Properties:
