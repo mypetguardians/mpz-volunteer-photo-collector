@@ -13,5 +13,6 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     clearMocks: true,
     passWithNoTests: true,
+    exclude: ["**/node_modules/**", "**/.git/**", "**/.worktrees/**"],
   },
 });
