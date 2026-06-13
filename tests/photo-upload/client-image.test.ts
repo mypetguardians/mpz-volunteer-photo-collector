@@ -8,19 +8,23 @@ import {
   nextEncodingAttempt,
   watermarkMetrics,
 } from "@/lib/photo-upload/client-image";
+import {
+  MAX_ENCODED_BYTES,
+  MAX_LONG_EDGE,
+} from "@/lib/photo-upload/constants";
 
 describe("calculateDimensions", () => {
   it("limits a landscape image to the maximum edge", () => {
     expect(calculateDimensions(6000, 4000)).toEqual({
-      width: 3000,
-      height: 2000,
+      width: 2560,
+      height: 1707,
     });
   });
 
   it("limits a portrait image while preserving its aspect ratio", () => {
     expect(calculateDimensions(2000, 4000)).toEqual({
-      width: 1500,
-      height: 3000,
+      width: 1280,
+      height: 2560,
     });
   });
 
@@ -29,6 +33,11 @@ describe("calculateDimensions", () => {
       width: 1200,
       height: 900,
     });
+  });
+
+  it("targets upload variants at two megabytes", () => {
+    expect(MAX_LONG_EDGE).toBe(2560);
+    expect(MAX_ENCODED_BYTES).toBe(2_000_000);
   });
 });
 
