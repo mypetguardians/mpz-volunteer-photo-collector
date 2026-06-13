@@ -31,6 +31,7 @@ import {
   validateMetadata,
   watermarkLabel,
 } from "@/lib/photo-upload/validation";
+import { postJsonWithUploadProgress } from "@/lib/photo-upload/xhr-upload";
 
 type Status = "idle" | "uploading" | "error" | "success";
 
@@ -70,9 +71,10 @@ export function UploadForm({
   const [files, setFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<Status>(initialStatus);
   const [progress, setProgress] = useState<UploadProgress>({
-    phase: "preparing",
-    current: 0,
-    total: 0,
+    phase: "processing",
+    percent: 0,
+    photoCurrent: 0,
+    photoTotal: 0,
   });
   const [error, setError] = useState("");
   const [pickerError, setPickerError] = useState("");
@@ -124,11 +126,15 @@ export function UploadForm({
           completedOperations: completedOperations.current,
           start: (value) =>
             postJson<StartResponse>("/api/photo-upload/start", value),
-          upload: async ({ blob, ...value }) => {
-            await postJson("/api/photo-upload/upload", {
-              ...value,
-              base64: await blobToBase64(blob),
-            });
+          upload: async ({ blob, onByteProgress, ...value }) => {
+            await postJsonWithUploadProgress(
+              "/api/photo-upload/upload",
+              {
+                ...value,
+                base64: await blobToBase64(blob),
+              },
+              onByteProgress,
+            );
           },
           complete: async (value) => {
             await postJson("/api/photo-upload/complete", value);
@@ -178,9 +184,10 @@ export function UploadForm({
 
       completedOperations.current = new Set<string>();
       setProgress({
-        phase: "preparing",
-        current: 0,
-        total: files.length * 2,
+        phase: "processing",
+        percent: 0,
+        photoCurrent: 1,
+        photoTotal: files.length,
       });
       await run(metadata, [...files]);
     } catch (caught) {
@@ -416,9 +423,11 @@ export function UploadForm({
 
         {(busy || (status === "error" && canRetry)) && (
           <ProgressPanel
-            current={progress.current}
-            total={progress.total}
+            percent={progress.percent}
+            photoCurrent={progress.photoCurrent}
+            photoTotal={progress.photoTotal}
             phase={progress.phase}
+            stage={progress.stage}
             error={status === "error" ? error : undefined}
             onRetry={
               status === "error"

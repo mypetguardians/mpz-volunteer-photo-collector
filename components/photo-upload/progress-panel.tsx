@@ -1,26 +1,67 @@
+import type { PhotoProcessingStage } from "@/lib/photo-upload/client-image";
+import type { UploadProgress } from "@/lib/photo-upload/orchestrator";
+
+function processingLabel(stage?: PhotoProcessingStage): string {
+  switch (stage) {
+    case "decoding":
+      return "사진 불러오는 중";
+    case "optimizing":
+      return "사진 최적화 중";
+    case "watermarking":
+      return "사진에 출처를 새기는 중";
+    default:
+      return "사진 준비 중";
+  }
+}
+
+function phaseCopy(phase: UploadProgress["phase"]): string {
+  switch (phase) {
+    case "processing":
+      return "사진을 앱과 PC에서 보기 좋은 크기로 준비하고 있어요.";
+    case "transferring":
+      return "사진을 안전하게 전송하고 있어요. 화면을 닫지 말아 주세요.";
+    case "saving":
+      return "전송이 끝났어요. Google Drive에 저장하고 있어요.";
+    case "completing":
+      return "사진 확인과 업로드 기록을 마무리하고 있어요.";
+  }
+}
+
+function phaseLabel(
+  phase: UploadProgress["phase"],
+  stage?: PhotoProcessingStage,
+): string {
+  switch (phase) {
+    case "processing":
+      return processingLabel(stage);
+    case "transferring":
+      return "파일 전송 중";
+    case "saving":
+      return "Google Drive 저장 중";
+    case "completing":
+      return "업로드 기록 저장 중";
+  }
+}
+
 export function ProgressPanel({
-  current,
-  total,
+  percent,
+  photoCurrent,
+  photoTotal,
   phase,
+  stage,
   error,
   onRetry,
 }: {
-  current: number;
-  total: number;
-  phase?: "preparing" | "uploading" | "completing";
+  percent: number;
+  photoCurrent: number;
+  photoTotal: number;
+  phase: UploadProgress["phase"];
+  stage?: PhotoProcessingStage;
   error?: string;
   onRetry?: () => void;
 }) {
-  const percent = total > 0 ? Math.round((current / total) * 100) : 0;
-  const photoTotal = Math.ceil(total / 2);
-  const photoCurrent =
-    photoTotal > 0
-      ? Math.min(photoTotal, Math.floor(current / 2) + 1)
-      : 0;
-  const progressLabel =
-    phase === "completing"
-      ? `사진 마무리 중 · ${photoTotal}/${photoTotal}장`
-      : `사진 준비 중 · ${photoCurrent}/${photoTotal}장`;
+  const boundedPercent = Math.max(0, Math.min(100, percent));
+  const progressLabel = `${phaseLabel(phase, stage)} · ${photoCurrent}/${photoTotal}장`;
 
   return (
     <div
@@ -30,22 +71,17 @@ export function ProgressPanel({
     >
       <div className="flex items-center justify-between gap-3 text-sm font-bold">
         <span>{error ? "업로드가 잠시 멈췄습니다" : progressLabel}</span>
-        <span>{percent}%</span>
+        <span>{boundedPercent}%</span>
       </div>
       {!error && (
-        <div className="mt-3">
-          <p className="text-sm font-extrabold text-[#18324a]">
-            사진에 출처를 새기고 있어요.
-          </p>
-          <p className="mt-1 text-sm leading-5 text-[#58758c]">
-            업로드가 오래 걸려도 조금만 기다려 주세요.
-          </p>
-        </div>
+        <p className="mt-2 text-sm leading-5 text-[#58758c]">
+          {phaseCopy(phase)}
+        </p>
       )}
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#c9e6fa]">
         <div
-          className="h-full rounded-full bg-[#2563eb] transition-[width]"
-          style={{ width: `${percent}%` }}
+          className="h-full rounded-full bg-[#2563eb] transition-[width] duration-300"
+          style={{ width: `${boundedPercent}%` }}
         />
       </div>
       {error && (
