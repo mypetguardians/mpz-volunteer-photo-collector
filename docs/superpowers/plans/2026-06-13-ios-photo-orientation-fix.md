@@ -21,7 +21,7 @@
 **Files:**
 - Modify: `tests/photo-upload/client-image.test.ts`
 
-- [ ] **Step 1: Write a failing image-element orientation test**
+- [x] **Step 1: Write a failing image-element orientation test**
 
 Stub `URL.createObjectURL`, `URL.revokeObjectURL`, and the global `Image` constructor. The fake image reports `naturalWidth = 3024` and `naturalHeight = 4032`, representing the display orientation of the provided EXIF orientation `6` photo.
 
@@ -37,7 +37,7 @@ it("uses the display-oriented dimensions of an iPhone photo", async () => {
 });
 ```
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
@@ -49,7 +49,7 @@ Expected: FAIL because `processPhoto` still calls `createImageBitmap` and does n
 - Modify: `lib/photo-upload/client-image.ts`
 - Modify: `tests/photo-upload/client-image.test.ts`
 
-- [ ] **Step 1: Add the internal decoded-image type**
+- [x] **Step 1: Add the internal decoded-image type**
 
 ```ts
 type DecodedImage = {
@@ -60,7 +60,7 @@ type DecodedImage = {
 };
 ```
 
-- [ ] **Step 2: Implement Blob URL image loading**
+- [x] **Step 2: Implement Blob URL image loading**
 
 ```ts
 async function decode(file: File): Promise<DecodedImage> {
@@ -88,7 +88,7 @@ async function decode(file: File): Promise<DecodedImage> {
 }
 ```
 
-- [ ] **Step 3: Update Canvas and encoding signatures**
+- [x] **Step 3: Update Canvas and encoding signatures**
 
 Change `createCanvas` and `encode` to accept `DecodedImage`. Use `decoded.width` and `decoded.height` for `calculateDimensions`, and draw `decoded.source` across the full output Canvas.
 
@@ -104,13 +104,13 @@ context.drawImage(
 
 Call `decoded.close()` in `processPhoto`'s `finally` block.
 
-- [ ] **Step 4: Run the focused test and verify GREEN**
+- [x] **Step 4: Run the focused test and verify GREEN**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 5: Add cleanup and error regression tests**
+- [x] **Step 5: Add cleanup and error regression tests**
 
 ```ts
 it("revokes the photo Blob URL after successful processing", async () => {
@@ -125,13 +125,13 @@ it("revokes the photo Blob URL when image loading fails", async () => {
 });
 ```
 
-- [ ] **Step 6: Run the focused test again**
+- [x] **Step 6: Run the focused test again**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add lib/photo-upload/client-image.ts tests/photo-upload/client-image.test.ts
@@ -143,7 +143,7 @@ git commit -m "fix: preserve iOS photo orientation"
 **Files:**
 - No source files added for the provided photos.
 
-- [ ] **Step 1: Verify source and broken-output evidence**
+- [x] **Step 1: Verify source and broken-output evidence**
 
 Use Sharp metadata to confirm:
 
@@ -153,7 +153,7 @@ broken output: 1920×2560
 broken output black region: starts at y=1920
 ```
 
-- [ ] **Step 2: Process the real source through a browser harness**
+- [x] **Step 2: Process the real source through a browser harness**
 
 Open the local upload page and select `/Users/summer/Downloads/ㅇ.jpeg`, or run a focused browser harness that invokes the client processor. Save the generated Blob to a temporary file outside the repository.
 
@@ -164,7 +164,7 @@ Expected:
 - no solid black 640px band exists;
 - the watermark is placed over the visible photo at the lower right.
 
-- [ ] **Step 3: Run complete verification**
+- [x] **Step 3: Run complete verification**
 
 Run:
 
@@ -177,7 +177,7 @@ npm run build
 
 Expected: all commands exit 0.
 
-- [ ] **Step 4: Commit plan completion**
+- [x] **Step 4: Commit plan completion**
 
 Mark completed plan items and commit the plan update.
 
@@ -186,7 +186,7 @@ Mark completed plan items and commit the plan update.
 **Files:**
 - Review all files changed on `codex/fix-ios-photo-orientation`.
 
-- [ ] **Step 1: Review branch diff**
+- [x] **Step 1: Review branch diff**
 
 Run: `git diff main...HEAD --check`
 
