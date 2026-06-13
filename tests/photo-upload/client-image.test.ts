@@ -103,7 +103,7 @@ describe("processPhoto", () => {
     vi.unstubAllGlobals();
   });
 
-  it("reports decoding, optimization, and watermarking in order", async () => {
+  it("uses the display-oriented dimensions of an iPhone photo", async () => {
     const context = {
       beginPath: vi.fn(),
       closePath: vi.fn(),
@@ -126,12 +126,23 @@ describe("processPhoto", () => {
         callback(new Blob(["encoded"], { type: "image/jpeg" })),
       ),
     } as unknown as HTMLCanvasElement;
-    const bitmap = {
-      width: 1200,
-      height: 800,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    vi.stubGlobal("createImageBitmap", vi.fn(async () => bitmap));
+    class FakeImage {
+      naturalWidth = 3024;
+      naturalHeight = 4032;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    const createObjectURL = vi.fn(() => "blob:test-photo");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("Image", FakeImage);
+    vi.stubGlobal("URL", {
+      createObjectURL,
+      revokeObjectURL,
+    });
     vi.spyOn(document, "createElement").mockReturnValue(canvas);
     const stages: PhotoProcessingStage[] = [];
 
@@ -142,7 +153,50 @@ describe("processPhoto", () => {
     );
 
     expect(stages).toEqual(["decoding", "optimizing", "watermarking"]);
-    expect(bitmap.close).toHaveBeenCalledOnce();
+    expect(context.drawImage).toHaveBeenNthCalledWith(
+      1,
+      expect.any(FakeImage),
+      0,
+      0,
+      1920,
+      2560,
+    );
+    expect(context.drawImage).toHaveBeenNthCalledWith(
+      2,
+      expect.any(FakeImage),
+      0,
+      0,
+      1920,
+      2560,
+    );
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:test-photo");
+  });
+
+  it("releases the photo Blob URL when image loading fails", async () => {
+    class FailingImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      set src(_value: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("Image", FailingImage);
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn(() => "blob:test-photo"),
+      revokeObjectURL,
+    });
+
+    await expect(
+      processPhoto(
+        new File(["photo"], "photo.jpg", { type: "image/jpeg" }),
+        "출처: MPZ 봉사단 / 김봉사",
+      ),
+    ).rejects.toThrow("사진을 불러오지 못했습니다.");
+
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:test-photo");
   });
 });
 

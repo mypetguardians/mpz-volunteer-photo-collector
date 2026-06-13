@@ -26,6 +26,13 @@ export type PhotoProcessingStage =
   | "optimizing"
   | "watermarking";
 
+type DecodedImage = {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  close: () => void;
+};
+
 export function calculateDimensions(
   width: number,
   height: number,
@@ -169,13 +176,28 @@ async function sourceBlob(file: File): Promise<Blob> {
   return blob;
 }
 
-async function decode(file: File): Promise<ImageBitmap> {
+async function decode(file: File): Promise<DecodedImage> {
   const blob = await sourceBlob(file);
+  const objectUrl = URL.createObjectURL(blob);
 
   try {
-    return await createImageBitmap(blob, { imageOrientation: "from-image" });
-  } catch {
-    return createImageBitmap(blob);
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () =>
+        reject(new Error("사진을 불러오지 못했습니다."));
+      element.src = objectUrl;
+    });
+
+    return {
+      source: image,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      close: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl);
+    throw error;
   }
 }
 
@@ -280,7 +302,7 @@ function drawWatermark(
 }
 
 function createCanvas(
-  bitmap: ImageBitmap,
+  image: DecodedImage,
   attempt: EncodingAttempt,
   label?: string,
 ): HTMLCanvasElement {
@@ -295,7 +317,13 @@ function createCanvas(
     );
   }
 
-  context.drawImage(bitmap, 0, 0, attempt.width, attempt.height);
+  context.drawImage(
+    image.source,
+    0,
+    0,
+    attempt.width,
+    attempt.height,
+  );
   if (label) {
     drawWatermark(context, attempt.width, attempt.height, label);
   }
@@ -303,15 +331,18 @@ function createCanvas(
   return canvas;
 }
 
-async function encode(bitmap: ImageBitmap, label?: string): Promise<Blob> {
-  const dimensions = calculateDimensions(bitmap.width, bitmap.height);
+async function encode(
+  image: DecodedImage,
+  label?: string,
+): Promise<Blob> {
+  const dimensions = calculateDimensions(image.width, image.height);
   const attempts = encodingAttempts({
     ...dimensions,
     quality: INITIAL_JPEG_QUALITY,
   });
 
   for (const attempt of attempts) {
-    const canvas = createCanvas(bitmap, attempt, label);
+    const canvas = createCanvas(image, attempt, label);
     const blob = await canvasBlob(canvas, attempt.quality);
 
     if (blob.size <= MAX_ENCODED_BYTES) {
@@ -340,21 +371,21 @@ export async function processPhoto(
   label: string,
   onStage?: (stage: PhotoProcessingStage) => void,
 ): Promise<ProcessedPair> {
-  let bitmap: ImageBitmap | undefined;
+  let image: DecodedImage | undefined;
 
   try {
     onStage?.("decoding");
-    bitmap = await decode(file);
+    image = await decode(file);
     onStage?.("optimizing");
-    const original = await encode(bitmap);
+    const original = await encode(image);
     onStage?.("watermarking");
-    const watermarked = await encode(bitmap, label);
+    const watermarked = await encode(image, label);
 
     return { original, watermarked };
   } catch (error) {
     throw actionableProcessingError(error);
   } finally {
-    bitmap?.close();
+    image?.close();
   }
 }
 
