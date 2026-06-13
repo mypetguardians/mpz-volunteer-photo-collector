@@ -47,7 +47,26 @@ describe("Apps Script Drive folder structure", () => {
     expect(uploadSource).toContain("folder.createFile(blob)");
   });
 
-  it("indexes each variant folder once during completion", () => {
+  it("keeps a future watermark folder but signs only the original folder", () => {
+    const source = readFileSync(
+      join(process.cwd(), "apps-script", "Code.gs"),
+      "utf8",
+    );
+    const sessionStart = source.indexOf("var session = {");
+    const sessionEnd = source.indexOf(
+      "return {\n      ok: true,\n      uploadSession:",
+      sessionStart,
+    );
+    const sessionSource = source.slice(sessionStart, sessionEnd);
+
+    expect(source).toContain(
+      'getOrCreateFolder_(submissionFolder, "watermarked")',
+    );
+    expect(sessionSource).toContain("originalFolderId: original.getId()");
+    expect(sessionSource).not.toContain("watermarkedFolderId");
+  });
+
+  it("accepts and verifies original images only", () => {
     const source = readFileSync(
       join(process.cwd(), "apps-script", "Code.gs"),
       "utf8",
@@ -61,12 +80,19 @@ describe("Apps Script Drive folder structure", () => {
     expect(source).toContain("function indexFilesByDescription_(folder)");
     expect(assertionStart).toBeGreaterThan(-1);
     expect(assertionEnd).toBeGreaterThan(assertionStart);
-    expect(assertionSource.match(/indexFilesByDescription_/g)).toHaveLength(
-      2,
+    const uploadStart = source.indexOf("function uploadImage_(payload)");
+    const uploadEnd = source.indexOf(
+      "function completeSubmission_(payload)",
     );
+    const uploadSource = source.slice(uploadStart, uploadEnd);
+
+    expect(uploadSource).toContain('payload.variant !== "original"');
+    expect(uploadSource).not.toContain('"watermarked"');
+    expect(assertionSource.match(/indexFilesByDescription_/g)).toHaveLength(1);
     expect(assertionSource).not.toContain("findFileByDescription_");
+    expect(assertionSource).not.toContain("watermarkedFolderId");
     expect(assertionSource).toContain(
-      '["original", "watermarked"].forEach',
+      'operationMarker_(session.submissionId, index, "original")',
     );
   });
 });

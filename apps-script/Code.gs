@@ -64,7 +64,7 @@ function startSubmission_(payload) {
       safeSegment_(payload.photographerName)
     );
     var original = getOrCreateFolder_(submissionFolder, "original");
-    var watermarked = getOrCreateFolder_(submissionFolder, "watermarked");
+    getOrCreateFolder_(submissionFolder, "watermarked");
     var session = {
       submissionId: payload.submissionId,
       shelterName: payload.shelterName.trim(),
@@ -76,7 +76,6 @@ function startSubmission_(payload) {
       folderId: submissionFolder.getId(),
       folderUrl: submissionFolder.getUrl(),
       originalFolderId: original.getId(),
-      watermarkedFolderId: watermarked.getId(),
       timeLabel: timeLabel,
       expiresAt: now.getTime() + SESSION_LIFETIME_MS
     };
@@ -102,7 +101,7 @@ function uploadImage_(payload) {
   ) {
     throw new Error("Invalid photo index");
   }
-  if (payload.variant !== "original" && payload.variant !== "watermarked") {
+  if (payload.variant !== "original") {
     throw new Error("Invalid variant");
   }
   if (
@@ -116,15 +115,11 @@ function uploadImage_(payload) {
   var bytes = Utilities.base64Decode(payload.base64);
   if (bytes.length > MAX_IMAGE_BYTES) throw new Error("Image too large");
 
-  var folderId =
-    payload.variant === "original"
-      ? session.originalFolderId
-      : session.watermarkedFolderId;
-  var folder = DriveApp.getFolderById(folderId);
+  var folder = DriveApp.getFolderById(session.originalFolderId);
   var marker = operationMarker_(
     session.submissionId,
     payload.photoIndex,
-    payload.variant
+    "original"
   );
   var existing = findFileByDescription_(folder, marker);
   if (existing) {
@@ -133,14 +128,12 @@ function uploadImage_(payload) {
 
   var number = String(payload.photoIndex + 1).padStart(2, "0");
   var shortId = session.submissionId.replace(/-/g, "").slice(0, 8);
-  var suffix = payload.variant === "watermarked" ? "_watermarked" : "";
   var fileName =
     session.timeLabel +
     "_" +
     shortId +
     "_photo_" +
     number +
-    suffix +
     ".jpg";
   var blob = Utilities.newBlob(bytes, "image/jpeg", fileName);
   var file = folder.createFile(blob);
@@ -292,27 +285,16 @@ function indexFilesByDescription_(folder) {
 }
 
 function assertAllFilesPresent_(session) {
-  var indexed = {
-    original: indexFilesByDescription_(
-      DriveApp.getFolderById(session.originalFolderId)
-    ),
-    watermarked: indexFilesByDescription_(
-      DriveApp.getFolderById(session.watermarkedFolderId)
-    )
-  };
+  var indexed = indexFilesByDescription_(
+    DriveApp.getFolderById(session.originalFolderId)
+  );
 
-  ["original", "watermarked"].forEach(function(variant) {
-    for (var index = 0; index < session.photoCount; index += 1) {
-      var marker = operationMarker_(
-        session.submissionId,
-        index,
-        variant
-      );
-      if (!indexed[variant][marker]) {
-        throw new Error("Missing image");
-      }
+  for (var index = 0; index < session.photoCount; index += 1) {
+    var marker = operationMarker_(session.submissionId, index, "original");
+    if (!indexed[marker]) {
+      throw new Error("Missing image");
     }
-  });
+  }
 }
 
 function ensureHeaders_(sheet) {

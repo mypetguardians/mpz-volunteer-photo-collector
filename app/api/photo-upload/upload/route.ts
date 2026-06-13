@@ -7,7 +7,7 @@ const uploadSchema = z.object({
   submissionId: z.uuid(),
   uploadSession: z.string().min(20),
   photoIndex: z.number().int().min(0).max(9),
-  variant: z.enum(["original", "watermarked"]),
+  variant: z.literal("original"),
   base64: z.string().min(1).max(4_400_000),
 });
 

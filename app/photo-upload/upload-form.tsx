@@ -29,7 +29,6 @@ import {
 import {
   validateFiles,
   validateMetadata,
-  watermarkLabel,
 } from "@/lib/photo-upload/validation";
 import { postJsonWithUploadProgress } from "@/lib/photo-upload/xhr-upload";
 
@@ -109,18 +108,12 @@ export function UploadForm({
     metadata: SubmissionMetadata,
     selectedFiles: File[],
   ): Promise<void> {
-    const label = watermarkLabel(
-      metadata.organizationName,
-      metadata.photographerName,
-    );
-
     const execute = async () => {
       setStatus("uploading");
       setError("");
       try {
         await uploadSubmission({
           files: selectedFiles,
-          label,
           metadata,
           process: processPhoto,
           completedOperations: completedOperations.current,

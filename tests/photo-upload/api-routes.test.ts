@@ -35,6 +35,28 @@ describe("photo upload API routes", () => {
     expect(response.status).toBe(413);
   });
 
+  it("rejects watermarked variants from the public upload API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await uploadPost(
+      new Request("http://localhost/api/photo-upload/upload", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          submissionId,
+          uploadSession: "s".repeat(20),
+          photoIndex: 0,
+          variant: "watermarked",
+          base64: "YWJj",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not expose the Apps Script secret when upstream fails", async () => {
     vi.stubGlobal(
       "fetch",

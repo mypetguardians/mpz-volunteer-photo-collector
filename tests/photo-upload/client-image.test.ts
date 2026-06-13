@@ -146,23 +146,15 @@ describe("processPhoto", () => {
     vi.spyOn(document, "createElement").mockReturnValue(canvas);
     const stages: PhotoProcessingStage[] = [];
 
-    await processPhoto(
+    const processed = await processPhoto(
       new File(["photo"], "photo.jpg", { type: "image/jpeg" }),
-      "출처: MPZ 봉사단 / 김봉사",
       (stage) => stages.push(stage),
     );
 
-    expect(stages).toEqual(["decoding", "optimizing", "watermarking"]);
-    expect(context.drawImage).toHaveBeenNthCalledWith(
-      1,
-      expect.any(FakeImage),
-      0,
-      0,
-      1920,
-      2560,
-    );
-    expect(context.drawImage).toHaveBeenNthCalledWith(
-      2,
+    expect(stages).toEqual(["decoding", "optimizing"]);
+    expect(processed).toBeInstanceOf(Blob);
+    expect(context.drawImage).toHaveBeenCalledOnce();
+    expect(context.drawImage).toHaveBeenCalledWith(
       expect.any(FakeImage),
       0,
       0,
@@ -192,7 +184,6 @@ describe("processPhoto", () => {
     await expect(
       processPhoto(
         new File(["photo"], "photo.jpg", { type: "image/jpeg" }),
-        "출처: MPZ 봉사단 / 김봉사",
       ),
     ).rejects.toThrow("사진을 불러오지 못했습니다.");
 

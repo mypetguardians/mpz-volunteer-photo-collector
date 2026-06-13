@@ -7,8 +7,6 @@ function processingLabel(stage?: PhotoProcessingStage): string {
       return "사진 불러오는 중";
     case "optimizing":
       return "사진 최적화 중";
-    case "watermarking":
-      return "사진에 출처를 새기는 중";
     default:
       return "사진 준비 중";
   }

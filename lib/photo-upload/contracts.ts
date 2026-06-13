@@ -11,7 +11,7 @@ export type SubmissionMetadata = {
   photoCount: number;
 };
 
-export type UploadVariant = "original" | "watermarked";
+export type UploadVariant = "original";
 
 export type StartResponse = {
   ok: true;

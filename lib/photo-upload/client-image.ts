@@ -16,15 +16,7 @@ export type EncodingAttempt = {
   quality: number;
 };
 
-export type ProcessedPair = {
-  original: Blob;
-  watermarked: Blob;
-};
-
-export type PhotoProcessingStage =
-  | "decoding"
-  | "optimizing"
-  | "watermarking";
+export type PhotoProcessingStage = "decoding" | "optimizing";
 
 type DecodedImage = {
   source: CanvasImageSource;
@@ -368,20 +360,15 @@ function actionableProcessingError(error: unknown): Error {
 
 export async function processPhoto(
   file: File,
-  label: string,
   onStage?: (stage: PhotoProcessingStage) => void,
-): Promise<ProcessedPair> {
+): Promise<Blob> {
   let image: DecodedImage | undefined;
 
   try {
     onStage?.("decoding");
     image = await decode(file);
     onStage?.("optimizing");
-    const original = await encode(image);
-    onStage?.("watermarking");
-    const watermarked = await encode(image, label);
-
-    return { original, watermarked };
+    return await encode(image);
   } catch (error) {
     throw actionableProcessingError(error);
   } finally {

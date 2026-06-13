@@ -24,16 +24,11 @@ describe("uploadSubmission", () => {
 
     await uploadSubmission({
       files: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-      label: "김봉사",
       metadata: { ...metadata, photoCount: 1 },
-      process: async (_file, _label, onStage) => {
+      process: async (_file, onStage) => {
         onStage?.("decoding");
         onStage?.("optimizing");
-        onStage?.("watermarking");
-        return {
-          original: new Blob(["0123456789"]),
-          watermarked: new Blob(["0123456789"]),
-        };
+        return new Blob(["0123456789"]);
       },
       start: async () => ({ uploadSession: "session" }),
       upload: async ({ onByteProgress }) => {
@@ -51,7 +46,7 @@ describe("uploadSubmission", () => {
           stage: "optimizing",
           photoCurrent: 1,
           photoTotal: 1,
-          percent: 7,
+          percent: 10,
         }),
         expect.objectContaining({
           phase: "transferring",
@@ -63,7 +58,7 @@ describe("uploadSubmission", () => {
           phase: "saving",
           photoCurrent: 1,
           photoTotal: 1,
-          percent: 93,
+          percent: 95,
         }),
         expect.objectContaining({
           phase: "completing",
@@ -75,7 +70,7 @@ describe("uploadSubmission", () => {
     );
   });
 
-  it("uploads both variants concurrently and prepares the next photo", async () => {
+  it("uploads one original per photo and prepares the next photo", async () => {
     const calls: string[] = [];
     let releaseFirstPhotoUploads: () => void = () => undefined;
     const firstPhotoUploads = new Promise<void>((resolve) => {
@@ -87,14 +82,10 @@ describe("uploadSubmission", () => {
         new File(["a"], "a.jpg", { type: "image/jpeg" }),
         new File(["b"], "b.jpg", { type: "image/jpeg" }),
       ],
-      label: "MPZ 봉사단 / 김봉사",
       metadata,
       process: async (file) => {
         calls.push(`process:${file.name}`);
-        return {
-          original: new Blob(["original"]),
-          watermarked: new Blob(["watermarked"]),
-        };
+        return new Blob(["original"]);
       },
       start: async () => ({ uploadSession: "session" }),
       upload: async ({ photoIndex, variant }) => {
@@ -115,7 +106,6 @@ describe("uploadSubmission", () => {
           "process:a.jpg",
           "process:b.jpg",
           "upload:0:original",
-          "upload:0:watermarked",
         ]),
       );
     });
@@ -127,10 +117,10 @@ describe("uploadSubmission", () => {
     expect(calls).toEqual(
       expect.arrayContaining([
         "upload:1:original",
-        "upload:1:watermarked",
         "complete",
       ]),
     );
+    expect(calls.some((call) => call.includes("watermarked"))).toBe(false);
     expect(calls.at(-1)).toBe("complete");
   });
 
@@ -139,18 +129,12 @@ describe("uploadSubmission", () => {
 
     await uploadSubmission({
       files: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-      label: "김봉사",
       metadata: { ...metadata, photoCount: 1 },
-      process: async () => ({
-        original: new Blob(["original"]),
-        watermarked: new Blob(["watermarked"]),
-      }),
+      process: async () => new Blob(["original"]),
       start: async () => ({ uploadSession: "session" }),
-      upload: async ({ variant }) => {
-        if (variant === "original") {
-          originalAttempts += 1;
-          if (originalAttempts < 3) throw new Error("temporary");
-        }
+      upload: async () => {
+        originalAttempts += 1;
+        if (originalAttempts < 3) throw new Error("temporary");
       },
       complete: async () => undefined,
       onProgress: vi.fn(),
@@ -166,12 +150,8 @@ describe("uploadSubmission", () => {
 
     await uploadSubmission({
       files: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-      label: "김봉사",
       metadata: { ...metadata, photoCount: 1 },
-      process: async () => ({
-        original: new Blob(["original"]),
-        watermarked: new Blob(["watermarked"]),
-      }),
+      process: async () => new Blob(["original"]),
       start: async () => ({ uploadSession: "session" }),
       upload: async ({ variant }) => {
         calls.push(variant);
@@ -181,10 +161,8 @@ describe("uploadSubmission", () => {
       completedOperations,
     });
 
-    expect(calls).toEqual(["watermarked"]);
-    expect(completedOperations).toEqual(
-      new Set(["0:original", "0:watermarked"]),
-    );
+    expect(calls).toEqual([]);
+    expect(completedOperations).toEqual(new Set(["0:original"]));
   });
 
   it("does not complete when an upload still fails after retries", async () => {
@@ -193,12 +171,8 @@ describe("uploadSubmission", () => {
     await expect(
       uploadSubmission({
         files: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-        label: "김봉사",
         metadata: { ...metadata, photoCount: 1 },
-        process: async () => ({
-          original: new Blob(["original"]),
-          watermarked: new Blob(["watermarked"]),
-        }),
+        process: async () => new Blob(["original"]),
         start: async () => ({ uploadSession: "session" }),
         upload: async () => {
           throw new Error("still failing");

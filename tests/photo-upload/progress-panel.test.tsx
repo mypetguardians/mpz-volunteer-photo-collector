@@ -26,7 +26,6 @@ describe("ProgressPanel", () => {
   it.each([
     ["decoding", "사진 불러오는 중 · 1/3장"],
     ["optimizing", "사진 최적화 중 · 1/3장"],
-    ["watermarking", "사진에 출처를 새기는 중 · 1/3장"],
   ] as const)("explains the %s processing stage", (stage, label) => {
     render(
       <ProgressPanel
