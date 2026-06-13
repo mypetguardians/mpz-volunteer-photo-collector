@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   blobToBase64,
@@ -6,6 +6,8 @@ import {
   encodingAttempts,
   fitWatermarkLabel,
   nextEncodingAttempt,
+  processPhoto,
+  type PhotoProcessingStage,
   watermarkMetrics,
 } from "@/lib/photo-upload/client-image";
 import {
@@ -78,20 +80,69 @@ describe("encodingAttempts", () => {
 describe("watermarkMetrics", () => {
   it("scales metrics from the image short edge", () => {
     expect(watermarkMetrics(3000, 2000)).toEqual({
-      fontSize: 40,
+      fontSize: 60,
       margin: 40,
-      horizontalPadding: 28,
-      verticalPadding: 20,
+      horizontalPadding: 36,
+      verticalPadding: 24,
     });
   });
 
   it("keeps watermark text and spacing usable on small images", () => {
     expect(watermarkMetrics(320, 240)).toEqual({
-      fontSize: 20,
+      fontSize: 28,
       margin: 20,
-      horizontalPadding: 14,
-      verticalPadding: 10,
+      horizontalPadding: 18,
+      verticalPadding: 12,
     });
+  });
+});
+
+describe("processPhoto", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("reports decoding, optimization, and watermarking in order", async () => {
+    const context = {
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      drawImage: vi.fn(),
+      fill: vi.fn(),
+      fillText: vi.fn(),
+      lineTo: vi.fn(),
+      measureText: vi.fn((text: string) => ({ width: text.length * 20 })),
+      moveTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      fillStyle: "",
+      font: "",
+      textBaseline: "",
+    } as unknown as CanvasRenderingContext2D;
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => context),
+      toBlob: vi.fn((callback: BlobCallback) =>
+        callback(new Blob(["encoded"], { type: "image/jpeg" })),
+      ),
+    } as unknown as HTMLCanvasElement;
+    const bitmap = {
+      width: 1200,
+      height: 800,
+      close: vi.fn(),
+    } as unknown as ImageBitmap;
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => bitmap));
+    vi.spyOn(document, "createElement").mockReturnValue(canvas);
+    const stages: PhotoProcessingStage[] = [];
+
+    await processPhoto(
+      new File(["photo"], "photo.jpg", { type: "image/jpeg" }),
+      "출처: MPZ 봉사단 / 김봉사",
+      (stage) => stages.push(stage),
+    );
+
+    expect(stages).toEqual(["decoding", "optimizing", "watermarking"]);
+    expect(bitmap.close).toHaveBeenCalledOnce();
   });
 });
 

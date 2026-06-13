@@ -21,6 +21,11 @@ export type ProcessedPair = {
   watermarked: Blob;
 };
 
+export type PhotoProcessingStage =
+  | "decoding"
+  | "optimizing"
+  | "watermarking";
+
 export function calculateDimensions(
   width: number,
   height: number,
@@ -87,10 +92,10 @@ export function watermarkMetrics(
   const shortEdge = Math.min(width, height);
 
   return {
-    fontSize: Math.max(20, Math.round(shortEdge * 0.02)),
+    fontSize: Math.max(28, Math.round(shortEdge * 0.03)),
     margin: Math.max(20, Math.round(shortEdge * 0.02)),
-    horizontalPadding: Math.max(14, Math.round(shortEdge * 0.014)),
-    verticalPadding: Math.max(10, Math.round(shortEdge * 0.01)),
+    horizontalPadding: Math.max(18, Math.round(shortEdge * 0.018)),
+    verticalPadding: Math.max(12, Math.round(shortEdge * 0.012)),
   };
 }
 
@@ -241,7 +246,7 @@ function drawWatermark(
     label,
     maxTextWidth,
     metrics.fontSize,
-    12,
+    18,
     (text, fontSize) => {
       context.font = `600 ${fontSize}px Arial, sans-serif`;
       return context.measureText(text).width;
@@ -333,12 +338,16 @@ function actionableProcessingError(error: unknown): Error {
 export async function processPhoto(
   file: File,
   label: string,
+  onStage?: (stage: PhotoProcessingStage) => void,
 ): Promise<ProcessedPair> {
   let bitmap: ImageBitmap | undefined;
 
   try {
+    onStage?.("decoding");
     bitmap = await decode(file);
+    onStage?.("optimizing");
     const original = await encode(bitmap);
+    onStage?.("watermarking");
     const watermarked = await encode(bitmap, label);
 
     return { original, watermarked };
