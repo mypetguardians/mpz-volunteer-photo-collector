@@ -1,77 +1,92 @@
-const ACCEPT =
-  "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
+import { FormEvent } from "react";
 
 export function PhotoPicker({
   files,
+  error,
+  notice,
   disabled,
   onChange,
   onRemove,
 }: {
   files: File[];
+  error?: string;
+  notice?: string;
   disabled: boolean;
   onChange: (files: File[]) => void;
   onRemove: (index: number) => void;
 }) {
+  function handleSelection(event: FormEvent<HTMLInputElement>) {
+    const selectedFiles = Array.from(event.currentTarget.files ?? []);
+    if (selectedFiles.length === 0) return;
+
+    onChange(selectedFiles);
+    event.currentTarget.value = "";
+  }
+
   return (
-    <section aria-labelledby="photo-picker-title">
-      <label className="grid min-h-44 cursor-pointer place-items-center rounded-3xl border-2 border-dashed border-[#efa993] bg-[#fff3ed] p-6 text-center transition hover:bg-[#ffede5] focus-within:ring-2 focus-within:ring-[#e86f51] focus-within:ring-offset-2">
+    <section aria-label="사진 업로드">
+      <div className="rounded-2xl border-2 border-dashed border-[#7cc4f5] bg-[#eaf6ff] p-4">
+        <p
+          className="mb-2 rounded-lg bg-white px-3 py-2 text-center text-sm font-extrabold text-[#1d5f91]"
+          aria-live="polite"
+        >
+          {files.length > 0
+            ? `사진 ${files.length}장 선택됨`
+            : "사진을 선택해 주세요"}
+        </p>
         <input
-          aria-label="사진 선택"
-          className="sr-only"
+          aria-label={files.length > 0 ? "사진 더 선택" : "사진 선택"}
+          className="block w-full cursor-pointer rounded-xl border border-[#b9d9ef] bg-white p-2 text-left text-[0] text-transparent file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#2563eb] file:px-4 file:py-3 file:text-sm file:font-bold file:text-white disabled:cursor-wait disabled:opacity-60"
           type="file"
-          accept={ACCEPT}
+          accept="image/*"
           multiple
-          disabled={disabled}
-          onChange={(event) => {
-            const selected = Array.from(event.currentTarget.files ?? []);
-            if (selected.length > 0) onChange(selected);
-            event.currentTarget.value = "";
-          }}
+          disabled={disabled || files.length >= 10}
+          onInput={handleSelection}
+          onChange={handleSelection}
         />
-        <span>
-          <span
-            aria-hidden="true"
-            className="mx-auto grid size-12 place-items-center rounded-full bg-white text-3xl font-light text-[#d65c40] shadow-sm"
-          >
-            +
-          </span>
-          <strong
-            id="photo-picker-title"
-            className="mt-3 block text-base font-extrabold"
-          >
-            사진 추가하기
-          </strong>
-          <small className="mt-1 block text-xs text-[#8e776d]">
-            JPG, PNG, WebP, HEIC · 최대 10장
-          </small>
-        </span>
-      </label>
+        <p className="mt-2 text-center text-xs text-[#607d94]">
+          JPG, PNG, WebP, HEIC · 최대 10장
+        </p>
+      </div>
+
+      {error && (
+        <p
+          className="mt-2 rounded-lg bg-[#fff1f0] px-3 py-2 text-sm leading-5 text-[#a33d28]"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
 
       {files.length > 0 && (
-        <div className="mt-4">
-          <p className="mb-2 text-sm font-bold text-[#5e5048]">
+        <div className="mt-3">
+          <p className="mb-1.5 text-sm font-bold text-[#29465d]">
             선택한 사진 {files.length}장
           </p>
-          <ul className="space-y-2">
+          {notice && (
+            <p
+              className="mb-2 rounded-lg bg-[#eaf6ff] px-3 py-2 text-sm leading-5 text-[#1d5f91]"
+              role="status"
+              aria-live="polite"
+            >
+              안내: {notice}
+            </p>
+          )}
+          <ul className="space-y-1">
             {files.map((file, index) => (
               <li
                 key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
-                className="flex min-h-12 items-center justify-between rounded-xl border border-[#eee4dc] bg-white px-4 py-2.5 text-sm"
+                className="flex min-h-9 items-center justify-between rounded-lg border border-[#d6e6f2] bg-white px-3 py-1 text-sm"
               >
-                <span className="min-w-0 truncate">
-                  {file.name}{" "}
-                  <span className="text-[#998b82]">
-                    · {(file.size / 1024 / 1024).toFixed(1)}MB
-                  </span>
-                </span>
+                <span className="min-w-0 truncate">{file.name}</span>
                 <button
                   type="button"
                   aria-label={`${file.name} 삭제`}
                   disabled={disabled}
                   onClick={() => onRemove(index)}
-                  className="ml-3 min-h-11 shrink-0 px-2 font-bold text-[#c45238] disabled:opacity-50"
+                  className="ml-2 grid size-7 shrink-0 place-items-center rounded-full text-lg leading-none text-[#58758c] transition hover:bg-[#eaf4fb] hover:text-[#2563eb] disabled:opacity-50"
                 >
-                  삭제
+                  <span aria-hidden="true">×</span>
                 </button>
               </li>
             ))}

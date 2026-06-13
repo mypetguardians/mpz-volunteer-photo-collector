@@ -2,6 +2,7 @@ export type SubmissionMetadata = {
   submissionId: string;
   shelterName: string;
   animalName: string;
+  animalDescription: string;
   photographerName: string;
   organizationName: string;
   directPhotoConsent: true;

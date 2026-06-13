@@ -99,8 +99,8 @@ Two JPEG derivatives are produced:
 
 The watermark appears at the lower right:
 
-- With organization: `단체명 / 촬영자명`
-- Without organization: `촬영자명`
+- With organization: `출처: 봉사단체명 / 촬영자명`
+- Without organization: `출처: 촬영자명`
 - White semibold text on a rounded translucent black background
 - Font size and padding scale with image dimensions
 - A safe margin keeps it away from the image edges
@@ -142,11 +142,12 @@ Script validates the secret with constant-shape comparison before processing.
 
    ```text
    MPZ_봉사자사진/
-   └─ 보호센터명/
-      └─ 아이이름/
-         └─ YYYY-MM-DD_촬영자명/
-            ├─ original/
-            └─ watermarked/
+   └─ YYYY-MM-DD/
+      └─ 보호센터명/
+         └─ 동물이름/
+            └─ 촬영자명/
+               ├─ original/
+               └─ watermarked/
    ```
 
 4. For each selected photo, the browser creates both derivatives.
@@ -164,7 +165,7 @@ Script validates the secret with constant-shape comparison before processing.
 8. Apps Script appends one row to Sheets:
 
    ```text
-   제출일 | 보호센터명 | 아이이름 | 촬영자명 | 단체명 | 드라이브폴더URL | 사진수
+   제출일 | 보호센터명 | 동물이름 | 동물소개 | 촬영자명 | 봉사단체명 | 드라이브폴더URL | 사진수
    ```
 
 9. The browser shows the completion screen.
@@ -175,7 +176,7 @@ Script validates the secret with constant-shape comparison before processing.
 
 - Folder names are sanitized to remove Drive path ambiguity and control
   characters while retaining readable Korean text.
-- Existing shelter, animal, date-photographer, `original`, and `watermarked`
+- Existing date, shelter, animal, photographer, `original`, and `watermarked`
   folders are reused.
 - A script lock prevents concurrent folder and Sheet mutations from racing.
 - Each upload operation is keyed by submission ID, variant, and photo index.

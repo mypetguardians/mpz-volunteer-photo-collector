@@ -26,19 +26,23 @@ const metadataSchema: z.ZodType<SubmissionMetadata> = z.object({
     "보호센터명은 80자 이하로 입력해 주세요.",
   ),
   animalName: requiredText(
-    "아이 이름을 입력해 주세요.",
+    "동물 이름을 입력해 주세요.",
     80,
-    "아이 이름은 80자 이하로 입력해 주세요.",
+    "동물 이름은 80자 이하로 입력해 주세요.",
   ),
+  animalDescription: z
+    .string({ error: "동물 소개를 확인해 주세요." })
+    .trim()
+    .max(500, { error: "동물 소개는 500자 이하로 입력해 주세요." }),
   photographerName: requiredText(
     "촬영자명을 입력해 주세요.",
     60,
     "촬영자명은 60자 이하로 입력해 주세요.",
   ),
   organizationName: z
-    .string({ error: "단체명을 확인해 주세요." })
+    .string({ error: "봉사단체명을 확인해 주세요." })
     .trim()
-    .max(80, { error: "단체명은 80자 이하로 입력해 주세요." }),
+    .max(80, { error: "봉사단체명은 80자 이하로 입력해 주세요." }),
   directPhotoConsent: z.literal(true, {
     error: "사진 촬영 및 제출에 동의해 주세요.",
   }),
@@ -91,6 +95,9 @@ export function watermarkLabel(
 ): string {
   const organization = organizationName.trim();
   const photographer = photographerName.trim();
+  const attribution = organization
+    ? `${organization} / ${photographer}`
+    : photographer;
 
-  return organization ? `${organization} / ${photographer}` : photographer;
+  return `출처: ${attribution}`;
 }

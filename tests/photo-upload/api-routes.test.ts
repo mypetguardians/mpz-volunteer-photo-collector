@@ -87,6 +87,7 @@ describe("photo upload API routes", () => {
           submissionId,
           shelterName: "행복센터",
           animalName: "봄이",
+          animalDescription: "사람을 좋아하고 산책을 즐겨요.",
           photographerName: "김봉사",
           organizationName: "",
           directPhotoConsent: true,

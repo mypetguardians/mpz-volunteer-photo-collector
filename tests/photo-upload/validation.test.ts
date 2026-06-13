@@ -10,6 +10,7 @@ const validMetadata = {
   submissionId: "123e4567-e89b-42d3-a456-426614174000",
   shelterName: "행복센터",
   animalName: "봄이",
+  animalDescription: "",
   photographerName: "김봉사",
   organizationName: "",
   directPhotoConsent: true,
@@ -25,6 +26,7 @@ describe("validateMetadata", () => {
         ...validMetadata,
         shelterName: " 행복센터 ",
         animalName: " 봄이 ",
+        animalDescription: " 사람을 좋아해요. ",
         photographerName: " 김봉사 ",
         organizationName: " MPZ 봉사단 ",
       }),
@@ -32,9 +34,19 @@ describe("validateMetadata", () => {
       ...validMetadata,
       shelterName: "행복센터",
       animalName: "봄이",
+      animalDescription: "사람을 좋아해요.",
       photographerName: "김봉사",
       organizationName: "MPZ 봉사단",
     });
+  });
+
+  it("rejects an animal description longer than 500 characters", () => {
+    expect(() =>
+      validateMetadata({
+        ...validMetadata,
+        animalDescription: "가".repeat(501),
+      }),
+    ).toThrow("동물 소개는 500자 이하로 입력해 주세요.");
   });
 
   it.each([
@@ -114,11 +126,11 @@ describe("validateFiles", () => {
 describe("watermarkLabel", () => {
   it("formats the label with an organization", () => {
     expect(watermarkLabel(" MPZ 봉사단 ", " 김봉사 ")).toBe(
-      "MPZ 봉사단 / 김봉사",
+      "출처: MPZ 봉사단 / 김봉사",
     );
   });
 
   it("formats the label with the photographer only", () => {
-    expect(watermarkLabel("   ", " 김봉사 ")).toBe("김봉사");
+    expect(watermarkLabel("   ", " 김봉사 ")).toBe("출처: 김봉사");
   });
 });

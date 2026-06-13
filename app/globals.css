@@ -2,9 +2,9 @@
 
 :root {
   color-scheme: light;
-  --background: #fffaf5;
-  --foreground: #342b25;
-  --coral: #e86f51;
+  --background: #f3f9ff;
+  --foreground: #18324a;
+  --primary: #2563eb;
 }
 
 * {
@@ -20,7 +20,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 

@@ -4,9 +4,10 @@ var SESSION_LIFETIME_MS = 60 * 60 * 1000;
 var SHEET_HEADERS = [
   "제출일",
   "보호센터명",
-  "아이이름",
+  "동물이름",
+  "동물소개",
   "촬영자명",
-  "단체명",
+  "봉사단체명",
   "드라이브폴더URL",
   "사진수"
 ];
@@ -49,14 +50,18 @@ function startSubmission_(payload) {
     var root = DriveApp.getFolderById(
       requiredProperty_(properties, "ROOT_FOLDER_ID")
     );
-    var shelter = getOrCreateFolder_(root, safeSegment_(payload.shelterName));
-    var animal = getOrCreateFolder_(shelter, safeSegment_(payload.animalName));
     var now = new Date();
     var date = Utilities.formatDate(now, "Asia/Seoul", "yyyy-MM-dd");
     var timeLabel = Utilities.formatDate(now, "Asia/Seoul", "HHmmss");
+    var dateFolder = getOrCreateFolder_(root, date);
+    var shelter = getOrCreateFolder_(
+      dateFolder,
+      safeSegment_(payload.shelterName)
+    );
+    var animal = getOrCreateFolder_(shelter, safeSegment_(payload.animalName));
     var submissionFolder = getOrCreateFolder_(
       animal,
-      date + "_" + safeSegment_(payload.photographerName)
+      safeSegment_(payload.photographerName)
     );
     var original = getOrCreateFolder_(submissionFolder, "original");
     var watermarked = getOrCreateFolder_(submissionFolder, "watermarked");
@@ -64,6 +69,7 @@ function startSubmission_(payload) {
       submissionId: payload.submissionId,
       shelterName: payload.shelterName.trim(),
       animalName: payload.animalName.trim(),
+      animalDescription: String(payload.animalDescription || "").trim(),
       photographerName: payload.photographerName.trim(),
       organizationName: String(payload.organizationName || "").trim(),
       photoCount: payload.photoCount,
@@ -110,39 +116,37 @@ function uploadImage_(payload) {
   var bytes = Utilities.base64Decode(payload.base64);
   if (bytes.length > MAX_IMAGE_BYTES) throw new Error("Image too large");
 
-  return withScriptLock_(function() {
-    var folderId =
-      payload.variant === "original"
-        ? session.originalFolderId
-        : session.watermarkedFolderId;
-    var folder = DriveApp.getFolderById(folderId);
-    var marker = operationMarker_(
-      session.submissionId,
-      payload.photoIndex,
-      payload.variant
-    );
-    var existing = findFileByDescription_(folder, marker);
-    if (existing) {
-      return { ok: true, fileId: existing.getId(), reused: true };
-    }
+  var folderId =
+    payload.variant === "original"
+      ? session.originalFolderId
+      : session.watermarkedFolderId;
+  var folder = DriveApp.getFolderById(folderId);
+  var marker = operationMarker_(
+    session.submissionId,
+    payload.photoIndex,
+    payload.variant
+  );
+  var existing = findFileByDescription_(folder, marker);
+  if (existing) {
+    return { ok: true, fileId: existing.getId(), reused: true };
+  }
 
-    var number = String(payload.photoIndex + 1).padStart(2, "0");
-    var shortId = session.submissionId.replace(/-/g, "").slice(0, 8);
-    var suffix = payload.variant === "watermarked" ? "_watermarked" : "";
-    var fileName =
-      session.timeLabel +
-      "_" +
-      shortId +
-      "_photo_" +
-      number +
-      suffix +
-      ".jpg";
-    var blob = Utilities.newBlob(bytes, "image/jpeg", fileName);
-    var file = folder.createFile(blob);
-    file.setDescription(marker);
+  var number = String(payload.photoIndex + 1).padStart(2, "0");
+  var shortId = session.submissionId.replace(/-/g, "").slice(0, 8);
+  var suffix = payload.variant === "watermarked" ? "_watermarked" : "";
+  var fileName =
+    session.timeLabel +
+    "_" +
+    shortId +
+    "_photo_" +
+    number +
+    suffix +
+    ".jpg";
+  var blob = Utilities.newBlob(bytes, "image/jpeg", fileName);
+  var file = folder.createFile(blob);
+  file.setDescription(marker);
 
-    return { ok: true, fileId: file.getId(), reused: false };
-  });
+  return { ok: true, fileId: file.getId(), reused: false };
 }
 
 function completeSubmission_(payload) {
@@ -180,6 +184,7 @@ function completeSubmission_(payload) {
       new Date(),
       session.shelterName,
       session.animalName,
+      session.animalDescription,
       session.photographerName,
       session.organizationName,
       session.folderUrl,
@@ -200,6 +205,7 @@ function validateMetadata_(payload) {
   }
   validateText_(payload.shelterName, 80, true);
   validateText_(payload.animalName, 80, true);
+  validateText_(payload.animalDescription || "", 500, false);
   validateText_(payload.photographerName, 60, true);
   validateText_(payload.organizationName || "", 80, false);
   if (
@@ -263,10 +269,36 @@ function findFileByDescription_(folder, marker) {
   return null;
 }
 
+function indexFilesByDescription_(folder) {
+  var indexed = {};
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var file = files.next();
+    var marker = file.getDescription();
+    if (!marker) continue;
+
+    if (!indexed[marker]) {
+      indexed[marker] = file;
+      continue;
+    }
+
+    try {
+      file.setTrashed(true);
+    } catch (error) {
+      console.warn("Duplicate cleanup failed: " + marker);
+    }
+  }
+  return indexed;
+}
+
 function assertAllFilesPresent_(session) {
-  var folders = {
-    original: DriveApp.getFolderById(session.originalFolderId),
-    watermarked: DriveApp.getFolderById(session.watermarkedFolderId)
+  var indexed = {
+    original: indexFilesByDescription_(
+      DriveApp.getFolderById(session.originalFolderId)
+    ),
+    watermarked: indexFilesByDescription_(
+      DriveApp.getFolderById(session.watermarkedFolderId)
+    )
   };
 
   ["original", "watermarked"].forEach(function(variant) {
@@ -276,7 +308,7 @@ function assertAllFilesPresent_(session) {
         index,
         variant
       );
-      if (!findFileByDescription_(folders[variant], marker)) {
+      if (!indexed[variant][marker]) {
         throw new Error("Missing image");
       }
     }
@@ -287,6 +319,24 @@ function ensureHeaders_(sheet) {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(SHEET_HEADERS);
     sheet.setFrozenRows(1);
+    return;
+  }
+
+  var legacyHeaders = [
+    "제출일",
+    "보호센터명",
+    "아이이름",
+    "촬영자명",
+    "단체명",
+    "드라이브폴더URL",
+    "사진수"
+  ];
+  var currentHeaders = sheet
+    .getRange(1, 1, 1, legacyHeaders.length)
+    .getValues()[0];
+  if (JSON.stringify(currentHeaders) === JSON.stringify(legacyHeaders)) {
+    sheet.insertColumnAfter(3);
+    sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]);
   }
 }
 

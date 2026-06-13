@@ -8,15 +8,15 @@ export function ConsentFields({ disabled = false }: { disabled?: boolean }) {
   ] as const;
 
   return (
-    <fieldset className="mt-7 space-y-3">
+    <fieldset className="mt-5 space-y-0">
       <legend className="sr-only">사진 활용 동의</legend>
       {rows.map(([name, label]) => (
         <label
           key={name}
-          className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl px-1 py-2 text-sm leading-6 text-[#51463f]"
+          className="flex min-h-10 cursor-pointer items-start gap-3 rounded-xl px-1 py-0.5 text-sm leading-6 text-[#29465d]"
         >
           <input
-            className="mt-0.5 size-5 shrink-0 accent-[#e86f51]"
+            className="mt-0.5 size-5 shrink-0 accent-[#2563eb]"
             type="checkbox"
             name={name}
             required

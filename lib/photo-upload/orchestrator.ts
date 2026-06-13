@@ -38,6 +38,21 @@ function operationKey(photoIndex: number, variant: UploadVariant): string {
   return `${photoIndex}:${variant}`;
 }
 
+type ProcessingResult =
+  | { ok: true; value: ProcessedPair }
+  | { ok: false; error: unknown };
+
+function processSafely(
+  process: UploadSubmissionOptions["process"],
+  file: File,
+  label: string,
+): Promise<ProcessingResult> {
+  return process(file, label).then(
+    (value) => ({ ok: true, value }),
+    (error: unknown) => ({ ok: false, error }),
+  );
+}
+
 async function retry(
   operation: () => Promise<void>,
   sleep: (milliseconds: number) => Promise<void>,
@@ -70,56 +85,72 @@ export async function uploadSubmission(
   const { uploadSession } = await options.start(options.metadata);
   const total = options.files.length * 2;
   let current = completed.size;
+  const pendingPhotoIndexes = options.files
+    .map((_, photoIndex) => photoIndex)
+    .filter((photoIndex) =>
+      (["original", "watermarked"] as const).some(
+        (variant) => !completed.has(operationKey(photoIndex, variant)),
+      ),
+    );
+  let prepared: Promise<ProcessingResult> | undefined;
 
-  for (
-    let photoIndex = 0;
-    photoIndex < options.files.length;
-    photoIndex += 1
-  ) {
+  for (let position = 0; position < pendingPhotoIndexes.length; position += 1) {
+    const photoIndex = pendingPhotoIndexes[position];
     const file = options.files[photoIndex];
     const variants = ["original", "watermarked"] as const;
-    const hasPendingVariant = variants.some(
-      (variant) => !completed.has(operationKey(photoIndex, variant)),
-    );
 
-    if (!hasPendingVariant) {
-      continue;
-    }
-
-    options.onProgress({
-      phase: "preparing",
-      current,
-      total,
-      fileName: file.name,
-    });
-    const processed = await options.process(file, options.label);
-
-    for (const variant of variants) {
-      const key = operationKey(photoIndex, variant);
-      if (completed.has(key)) {
-        continue;
-      }
-
+    if (!prepared) {
       options.onProgress({
-        phase: "uploading",
+        phase: "preparing",
         current,
         total,
         fileName: file.name,
       });
-      await retry(
-        () =>
-          options.upload({
-            submissionId: options.metadata.submissionId,
-            uploadSession,
-            photoIndex,
-            variant,
-            blob: processed[variant],
-          }),
-        sleep,
-      );
-      completed.add(key);
-      current += 1;
+      prepared = processSafely(options.process, file, options.label);
     }
+
+    const result = await prepared;
+    if (!result.ok) {
+      throw result.error;
+    }
+    const processed = result.value;
+    const nextPhotoIndex = pendingPhotoIndexes[position + 1];
+
+    if (nextPhotoIndex !== undefined) {
+      const nextFile = options.files[nextPhotoIndex];
+      prepared = processSafely(options.process, nextFile, options.label);
+    } else {
+      prepared = undefined;
+    }
+
+    await Promise.all(
+      variants.map(async (variant) => {
+        const key = operationKey(photoIndex, variant);
+        if (completed.has(key)) {
+          return;
+        }
+
+        options.onProgress({
+          phase: "uploading",
+          current,
+          total,
+          fileName: file.name,
+        });
+        await retry(
+          () =>
+            options.upload({
+              submissionId: options.metadata.submissionId,
+              uploadSession,
+              photoIndex,
+              variant,
+              blob: processed[variant],
+            }),
+          sleep,
+        );
+        completed.add(key);
+        current += 1;
+      }),
+    );
   }
 
   options.onProgress({ phase: "completing", current, total });

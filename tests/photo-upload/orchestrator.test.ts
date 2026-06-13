@@ -6,6 +6,7 @@ const metadata = {
   submissionId: "123e4567-e89b-42d3-a456-426614174000",
   shelterName: "행복센터",
   animalName: "봄이",
+  animalDescription: "사람을 좋아해요.",
   photographerName: "김봉사",
   organizationName: "MPZ 봉사단",
   directPhotoConsent: true,
@@ -15,23 +16,33 @@ const metadata = {
 } as const;
 
 describe("uploadSubmission", () => {
-  it("uploads original then watermark for each photo before completing", async () => {
+  it("uploads both variants concurrently and prepares the next photo", async () => {
     const calls: string[] = [];
+    let releaseFirstPhotoUploads: () => void = () => undefined;
+    const firstPhotoUploads = new Promise<void>((resolve) => {
+      releaseFirstPhotoUploads = resolve;
+    });
 
-    await uploadSubmission({
+    const submission = uploadSubmission({
       files: [
         new File(["a"], "a.jpg", { type: "image/jpeg" }),
         new File(["b"], "b.jpg", { type: "image/jpeg" }),
       ],
       label: "MPZ 봉사단 / 김봉사",
       metadata,
-      process: async () => ({
-        original: new Blob(["original"]),
-        watermarked: new Blob(["watermarked"]),
-      }),
+      process: async (file) => {
+        calls.push(`process:${file.name}`);
+        return {
+          original: new Blob(["original"]),
+          watermarked: new Blob(["watermarked"]),
+        };
+      },
       start: async () => ({ uploadSession: "session" }),
       upload: async ({ photoIndex, variant }) => {
-        calls.push(`${photoIndex}:${variant}`);
+        calls.push(`upload:${photoIndex}:${variant}`);
+        if (photoIndex === 0) {
+          await firstPhotoUploads;
+        }
       },
       complete: async () => {
         calls.push("complete");
@@ -39,13 +50,29 @@ describe("uploadSubmission", () => {
       onProgress: vi.fn(),
     });
 
-    expect(calls).toEqual([
-      "0:original",
-      "0:watermarked",
-      "1:original",
-      "1:watermarked",
-      "complete",
-    ]);
+    await vi.waitFor(() => {
+      expect(calls).toEqual(
+        expect.arrayContaining([
+          "process:a.jpg",
+          "process:b.jpg",
+          "upload:0:original",
+          "upload:0:watermarked",
+        ]),
+      );
+    });
+    expect(calls).not.toContain("upload:1:original");
+
+    releaseFirstPhotoUploads();
+    await submission;
+
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        "upload:1:original",
+        "upload:1:watermarked",
+        "complete",
+      ]),
+    );
+    expect(calls.at(-1)).toBe("complete");
   });
 
   it("retries an individual failed operation twice before succeeding", async () => {

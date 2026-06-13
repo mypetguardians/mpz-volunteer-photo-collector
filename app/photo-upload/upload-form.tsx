@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import Image from "next/image";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ConsentFields } from "@/components/photo-upload/consent-fields";
@@ -11,6 +12,7 @@ import {
   blobToBase64,
   processPhoto,
 } from "@/lib/photo-upload/client-image";
+import { MAX_PHOTOS } from "@/lib/photo-upload/constants";
 import type {
   StartResponse,
   SubmissionMetadata,
@@ -19,6 +21,11 @@ import {
   uploadSubmission,
   type UploadProgress,
 } from "@/lib/photo-upload/orchestrator";
+import {
+  loadUploadPreferences,
+  saveUploadPreference,
+  type UploadPreferences,
+} from "@/lib/photo-upload/preferences";
 import {
   validateFiles,
   validateMetadata,
@@ -68,9 +75,29 @@ export function UploadForm({
     total: 0,
   });
   const [error, setError] = useState("");
+  const [pickerError, setPickerError] = useState("");
+  const [pickerNotice, setPickerNotice] = useState("");
   const [canRetry, setCanRetry] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [preferences, setPreferences] = useState<UploadPreferences>({
+    shelterName: "",
+    photographerName: "",
+    organizationName: "",
+  });
+  const filesRef = useRef<File[]>([]);
   const retryRef = useRef<null | (() => Promise<void>)>(null);
   const completedOperations = useRef(new Set<string>());
+
+  useEffect(() => {
+    setPreferences(loadUploadPreferences());
+  }, []);
+
+  function updatePreference(
+    key: keyof UploadPreferences,
+    value: string,
+  ) {
+    setPreferences((current) => ({ ...current, [key]: value }));
+  }
 
   if (status === "success") {
     return <SuccessPanel />;
@@ -128,11 +155,19 @@ export function UploadForm({
 
     try {
       validateFiles(files);
+      setPickerError("");
+    } catch (caught) {
+      setPickerError(errorMessage(caught));
+      return;
+    }
+
+    try {
       const data = new FormData(event.currentTarget);
       const metadata = validateMetadata({
         submissionId: crypto.randomUUID(),
         shelterName: data.get("shelterName"),
         animalName: data.get("animalName"),
+        animalDescription: data.get("animalDescription") ?? "",
         photographerName: data.get("photographerName"),
         organizationName: data.get("organizationName") ?? "",
         directPhotoConsent: data.get("directPhotoConsent") === "on",
@@ -156,97 +191,218 @@ export function UploadForm({
 
   const busy = status === "uploading";
   const inputClass =
-    "mt-2 h-12 w-full rounded-xl border border-[#e5dcd4] bg-white px-4 text-base outline-none transition placeholder:text-[#b0a39a] focus:border-[#e86f51] focus:ring-2 focus:ring-[#e86f51]/15 disabled:bg-[#f7f2ee]";
+    "mt-2 h-12 w-full rounded-xl border border-[#cbddeb] bg-white px-4 text-base outline-none transition placeholder:text-[#8ba2b5] focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15 disabled:bg-[#eef5fa]";
 
   return (
-    <section className="rounded-[2rem] bg-[#fffdf9] p-5 shadow-[0_18px_50px_rgba(88,62,45,0.1)] sm:p-8">
+    <section className="rounded-[2rem] bg-white p-5 shadow-[0_18px_50px_rgba(37,99,235,0.1)] sm:p-8">
       <header className="mb-7">
-        <p className="text-xs font-black tracking-[0.22em] text-[#d75e42]">
-          MPZ
-        </p>
-        <h1 className="mt-3 text-3xl font-extrabold tracking-[-0.045em]">
-          봉사 사진 보내기
+        <div className="flex items-center gap-3">
+          <Image
+            src="/mpz-app-logo.png"
+            alt="MPZ 마이펫가디언즈 로고"
+            width={48}
+            height={48}
+            priority
+            className="size-12 shrink-0 object-contain"
+          />
+          <div>
+            <p className="text-sm font-extrabold tracking-[-0.02em] text-[#18324a]">
+              MPZ 마이펫가디언즈
+            </p>
+            <p className="mt-0.5 text-xs text-[#647b8f]">
+              유기동물 입양 중개 서비스
+            </p>
+          </div>
+        </div>
+        <h1 className="mt-5 text-3xl font-extrabold tracking-[-0.045em]">
+          내가 찍은 사진으로 입양 홍보하기
         </h1>
-        <p className="mt-2 text-sm leading-6 text-[#7b6f67]">
-          사진을 먼저 고르고, 간단한 정보만 적어주세요.
+        <p className="mt-2 text-sm leading-6 text-[#647b8f]">
+          <span className="block">내가 찍은 사진이</span>
+          <span className="block">
+            아이에게 새로운 가족을 찾아줄지도 몰라요!
+          </span>
         </p>
       </header>
 
       <form onSubmit={onSubmit}>
         <PhotoPicker
           files={files}
+          error={pickerError}
+          notice={pickerNotice}
           disabled={busy}
           onChange={(selected) => {
+            const currentFiles = filesRef.current;
+            const remainingSlots = Math.max(
+              MAX_PHOTOS - currentFiles.length,
+              0,
+            );
+            const acceptedFiles = selected.slice(0, remainingSlots);
+            const excludedCount = selected.length - acceptedFiles.length;
+            const nextFiles = [...currentFiles, ...acceptedFiles];
+
             try {
-              validateFiles(selected);
-              setFiles(selected);
+              validateFiles(nextFiles);
+              filesRef.current = nextFiles;
+              setFiles(nextFiles);
+              setPickerError("");
+              setPickerNotice(
+                excludedCount > 0
+                  ? `최대 10장까지 추가되어, 초과한 ${excludedCount}장은 제외되었습니다.`
+                  : "",
+              );
               setError("");
               retryRef.current = null;
               setCanRetry(false);
               if (status === "error") setStatus("idle");
             } catch (caught) {
-              setError(errorMessage(caught));
-              setStatus("error");
+              setPickerError(errorMessage(caught));
+              setPickerNotice("");
             }
           }}
           onRemove={(index) => {
-            setFiles((current) =>
-              current.filter((_, itemIndex) => itemIndex !== index),
+            const nextFiles = filesRef.current.filter(
+              (_, itemIndex) => itemIndex !== index,
             );
+            filesRef.current = nextFiles;
+            setFiles(nextFiles);
             retryRef.current = null;
             setCanRetry(false);
+            setPickerError("");
+            setPickerNotice("");
           }}
         />
 
-        <div className="mt-8 space-y-5">
+        <div
+          data-testid="metadata-fields"
+          className={`${files.length > 0 ? "mt-4" : "mt-6"} space-y-4`}
+        >
           <label className="block text-sm font-bold">
-            보호센터명 <span className="text-[#e86f51]">*</span>
+            보호센터명 <span className="text-[#2563eb]">*</span>
             <input
               className={inputClass}
               name="shelterName"
               aria-label="보호센터명"
               placeholder="보호센터명을 입력해 주세요"
+              value={preferences.shelterName}
+              onChange={(event) =>
+                updatePreference("shelterName", event.target.value)
+              }
+              onBlur={(event) =>
+                saveUploadPreference("shelterName", event.target.value)
+              }
               maxLength={80}
               required
               disabled={busy}
             />
           </label>
           <label className="block text-sm font-bold">
-            아이 이름 <span className="text-[#e86f51]">*</span>
+            동물 이름 <span className="text-[#2563eb]">*</span>
             <input
               className={inputClass}
               name="animalName"
-              aria-label="아이 이름"
-              placeholder="아이 이름을 입력해 주세요"
+              aria-label="동물 이름"
+              placeholder="동물 이름을 입력해 주세요"
               maxLength={80}
               required
               disabled={busy}
             />
           </label>
-          <label className="block text-sm font-bold">
-            촬영자 이름 <span className="text-[#e86f51]">*</span>
-            <input
-              className={inputClass}
-              name="photographerName"
-              aria-label="촬영자 이름"
-              placeholder="이름을 입력해 주세요"
-              maxLength={60}
-              required
+          <div
+            className="grid grid-cols-2 gap-3"
+            role="group"
+            aria-label="촬영자 정보"
+          >
+            <label className="block min-w-0 text-sm font-bold">
+              촬영자 이름 <span className="text-[#2563eb]">*</span>
+              <input
+                className={`${inputClass} px-3`}
+                name="photographerName"
+                aria-label="촬영자 이름"
+                placeholder="이름"
+                value={preferences.photographerName}
+                onChange={(event) =>
+                  updatePreference(
+                    "photographerName",
+                    event.target.value,
+                  )
+                }
+                onBlur={(event) =>
+                  saveUploadPreference(
+                    "photographerName",
+                    event.target.value,
+                  )
+                }
+                maxLength={60}
+                required
+                disabled={busy}
+              />
+            </label>
+            <label className="block min-w-0 text-sm font-bold">
+              봉사단체명{" "}
+              <span className="font-normal text-[#8298aa]">(선택)</span>
+              <input
+                className={`${inputClass} px-3`}
+                name="organizationName"
+                aria-label="봉사단체명"
+                placeholder="단체명"
+                value={preferences.organizationName}
+                onChange={(event) =>
+                  updatePreference(
+                    "organizationName",
+                    event.target.value,
+                  )
+                }
+                onBlur={(event) =>
+                  saveUploadPreference(
+                    "organizationName",
+                    event.target.value,
+                  )
+                }
+                maxLength={80}
+                disabled={busy}
+              />
+            </label>
+          </div>
+          <p className="-mt-2 text-xs leading-5 text-[#6f8799]">
+            입력한 촬영자 이름과 봉사단체명은 사진 우측 하단에 표시됩니다.
+          </p>
+          <div>
+            <button
+              type="button"
+              aria-expanded={descriptionExpanded}
+              aria-controls="animal-description-field"
               disabled={busy}
-            />
-          </label>
-          <label className="block text-sm font-bold">
-            단체명{" "}
-            <span className="font-normal text-[#a3968d]">(선택)</span>
-            <input
-              className={inputClass}
-              name="organizationName"
-              aria-label="단체명"
-              placeholder="소속 단체가 있다면 입력해 주세요"
-              maxLength={80}
-              disabled={busy}
-            />
-          </label>
+              onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+              className="flex min-h-11 w-full items-center justify-between rounded-xl border border-[#cfe1ef] bg-[#f2f8fd] px-4 text-left text-sm font-bold text-[#39566d] transition hover:bg-[#e8f4fd] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 disabled:opacity-60"
+            >
+              <span>
+                {descriptionExpanded
+                  ? "동물 소개 접기"
+                  : "동물 소개 (선택)"}
+              </span>
+              <span aria-hidden="true" className="text-lg font-normal">
+                {descriptionExpanded ? "−" : "+"}
+              </span>
+            </button>
+            <div
+              id="animal-description-field"
+              className="mt-3"
+              hidden={!descriptionExpanded}
+            >
+              <label className="block text-sm font-bold">
+                동물 소개
+                <textarea
+                  className={`${inputClass} min-h-28 resize-y py-3`}
+                  name="animalDescription"
+                  aria-label="동물 소개"
+                  placeholder="성격, 좋아하는 것, 사람이나 다른 동물과의 관계 등을 자유롭게 적어주세요."
+                  maxLength={500}
+                  disabled={busy}
+                />
+              </label>
+            </div>
+          </div>
           <input
             name="website"
             tabIndex={-1}
@@ -282,7 +438,7 @@ export function UploadForm({
         <button
           type="submit"
           disabled={busy}
-          className="mt-7 min-h-14 w-full rounded-2xl bg-[#e86f51] px-5 font-extrabold text-white shadow-lg shadow-[#e86f51]/20 transition hover:bg-[#dc6347] focus:outline-none focus:ring-2 focus:ring-[#c94f34] focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+          className="mt-[5px] min-h-14 w-full rounded-2xl bg-[#2563eb] px-5 font-extrabold text-white shadow-lg shadow-[#2563eb]/20 transition hover:bg-[#1d4ed8] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8] focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
         >
           {busy ? "업로드 중..." : "업로드하기"}
         </button>
