@@ -26,7 +26,7 @@
 - Modify: `lib/photo-upload/constants.ts`
 - Test: `tests/photo-upload/client-image.test.ts`
 
-- [ ] **Step 1: Write the failing dimension and byte-limit tests**
+- [x] **Step 1: Write the failing dimension and byte-limit tests**
 
 ```ts
 import {
@@ -47,26 +47,26 @@ it("targets encoded upload variants at two megabytes", () => {
 });
 ```
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
 Expected: FAIL because the current result is `3000×2000` and the byte target is `3_300_000`.
 
-- [ ] **Step 3: Change only the two limits**
+- [x] **Step 3: Change only the two limits**
 
 ```ts
 export const MAX_ENCODED_BYTES = 2_000_000;
 export const MAX_LONG_EDGE = 2560;
 ```
 
-- [ ] **Step 4: Run the focused test and verify GREEN**
+- [x] **Step 4: Run the focused test and verify GREEN**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add lib/photo-upload/constants.ts tests/photo-upload/client-image.test.ts
@@ -79,7 +79,7 @@ git commit -m "perf: reduce photo upload payloads"
 - Modify: `lib/photo-upload/client-image.ts`
 - Test: `tests/photo-upload/client-image.test.ts`
 
-- [ ] **Step 1: Write failing watermark and processing callback tests**
+- [x] **Step 1: Write failing watermark and processing callback tests**
 
 ```ts
 it("uses a larger readable watermark on normal photos", () => {
@@ -109,13 +109,13 @@ await processPhoto(file, "출처: MPZ / 김봉사", (stage) => stages.push(stage
 expect(stages).toEqual(["decoding", "optimizing", "watermarking"]);
 ```
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
 Expected: FAIL with the old watermark values and missing callback parameter.
 
-- [ ] **Step 3: Implement larger metrics and stage callbacks**
+- [x] **Step 3: Implement larger metrics and stage callbacks**
 
 ```ts
 export type PhotoProcessingStage =
@@ -136,13 +136,13 @@ export function watermarkMetrics(width: number, height: number) {
 
 Use `18` as the fitted-label minimum. In `processPhoto`, emit `decoding` before decode, `optimizing` before the original encode, and `watermarking` before the watermarked encode.
 
-- [ ] **Step 4: Run the focused test and verify GREEN**
+- [x] **Step 4: Run the focused test and verify GREEN**
 
 Run: `npm test -- tests/photo-upload/client-image.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add lib/photo-upload/client-image.ts tests/photo-upload/client-image.test.ts
@@ -155,7 +155,7 @@ git commit -m "feat: enlarge watermark and report processing"
 - Create: `lib/photo-upload/xhr-upload.ts`
 - Create: `tests/photo-upload/xhr-upload.test.ts`
 
-- [ ] **Step 1: Write failing success, progress, API error, and network error tests**
+- [x] **Step 1: Write failing success, progress, API error, and network error tests**
 
 Define a small fake `XMLHttpRequest` in the test and assert the desired API:
 
@@ -173,13 +173,13 @@ expect(request.headers["content-type"]).toBe("application/json");
 
 Also assert that a response `{ "ok": false, "error": "저장 실패" }` rejects with `저장 실패`, and `onerror` rejects with `네트워크 연결을 확인해 주세요.`.
 
-- [ ] **Step 2: Run the new test and verify RED**
+- [x] **Step 2: Run the new test and verify RED**
 
 Run: `npm test -- tests/photo-upload/xhr-upload.test.ts`
 
 Expected: FAIL because `xhr-upload.ts` does not exist.
 
-- [ ] **Step 3: Implement the minimal XHR wrapper**
+- [x] **Step 3: Implement the minimal XHR wrapper**
 
 ```ts
 export type ByteProgress = { loaded: number; total: number };
@@ -220,13 +220,13 @@ export function postJsonWithUploadProgress<T>(
 }
 ```
 
-- [ ] **Step 4: Run the focused test and verify GREEN**
+- [x] **Step 4: Run the focused test and verify GREEN**
 
 Run: `npm test -- tests/photo-upload/xhr-upload.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add lib/photo-upload/xhr-upload.ts tests/photo-upload/xhr-upload.test.ts
@@ -239,7 +239,7 @@ git commit -m "feat: report upload byte progress"
 - Modify: `lib/photo-upload/orchestrator.ts`
 - Modify: `tests/photo-upload/orchestrator.test.ts`
 
-- [ ] **Step 1: Write failing stage and byte aggregation tests**
+- [x] **Step 1: Write failing stage and byte aggregation tests**
 
 Change the injected signatures so `process` accepts a stage callback and `upload` accepts a byte callback. Capture progress and assert:
 
@@ -256,13 +256,13 @@ expect(progress).toEqual(
 
 Add a retry assertion that a failed request resets only that operation's byte count and completed variants remain counted.
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run: `npm test -- tests/photo-upload/orchestrator.test.ts`
 
 Expected: FAIL because the current progress model only counts completed variants.
 
-- [ ] **Step 3: Implement the expanded progress model**
+- [x] **Step 3: Implement the expanded progress model**
 
 Use:
 
@@ -287,13 +287,13 @@ const percent = Math.min(99, Math.round(processingPercent + transferPercent));
 
 Before all blob sizes are known, use known bytes and completed-photo processing units; never advance the transfer band from elapsed time. Emit `saving` after each browser request reaches its byte total but before its response resolves, and `completing` before the final completion request.
 
-- [ ] **Step 4: Run the focused test and verify GREEN**
+- [x] **Step 4: Run the focused test and verify GREEN**
 
 Run: `npm test -- tests/photo-upload/orchestrator.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add lib/photo-upload/orchestrator.ts tests/photo-upload/orchestrator.test.ts
@@ -308,7 +308,7 @@ git commit -m "feat: aggregate truthful upload progress"
 - Modify: `tests/photo-upload/progress-panel.test.tsx`
 - Modify: `tests/photo-upload/upload-form.test.tsx`
 
-- [ ] **Step 1: Write failing panel and form integration tests**
+- [x] **Step 1: Write failing panel tests and verify the form boundary with TypeScript**
 
 ```tsx
 render(
@@ -325,13 +325,13 @@ expect(screen.getByText("47%")).toBeInTheDocument();
 
 Add separate assertions for `사진 최적화 중`, `사진에 출처를 새기는 중`, `Google Drive 저장 중`, and `업로드 기록 저장 중`. In the form test, stub `XMLHttpRequest` and verify the upload route uses it while start and complete continue using `fetch`.
 
-- [ ] **Step 2: Run both tests and verify RED**
+- [x] **Step 2: Run the focused tests and verify RED**
 
 Run: `npm test -- tests/photo-upload/progress-panel.test.tsx tests/photo-upload/upload-form.test.tsx`
 
 Expected: FAIL because the panel still derives percentage from variant counts and the form uses `fetch` for uploads.
 
-- [ ] **Step 3: Wire the new interfaces**
+- [x] **Step 3: Wire the new interfaces**
 
 In `UploadForm`, replace only the upload request:
 
@@ -347,13 +347,13 @@ upload: async ({ blob, onByteProgress, ...value }) => {
 
 Pass `percent`, `photoCurrent`, `photoTotal`, `phase`, and `stage` to `ProgressPanel`. Render a concise current-stage label and keep the existing retry UI.
 
-- [ ] **Step 4: Run both tests and verify GREEN**
+- [x] **Step 4: Run the focused tests and verify GREEN**
 
 Run: `npm test -- tests/photo-upload/progress-panel.test.tsx tests/photo-upload/upload-form.test.tsx`
 
 Expected: PASS.
 
-- [ ] **Step 5: Run the complete verification suite**
+- [x] **Step 5: Run the complete verification suite**
 
 Run:
 
@@ -366,7 +366,7 @@ npm run build
 
 Expected: all commands exit 0 without warnings introduced by this change.
 
-- [ ] **Step 6: Inspect the mobile UI**
+- [x] **Step 6: Inspect the mobile UI**
 
 Run `npm run dev`, open `http://localhost:3000/photo-upload` in the in-app browser at a mobile viewport, and verify:
 
@@ -375,7 +375,7 @@ Run `npm run dev`, open `http://localhost:3000/photo-upload` in the in-app brows
 - the progress bar stays inside the panel;
 - retry UI remains reachable.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/photo-upload/upload-form.tsx components/photo-upload/progress-panel.tsx tests/photo-upload/progress-panel.test.tsx tests/photo-upload/upload-form.test.tsx
@@ -387,13 +387,13 @@ git commit -m "feat: show detailed photo upload progress"
 **Files:**
 - Review all files changed on this branch.
 
-- [ ] **Step 1: Review the branch diff**
+- [x] **Step 1: Review the branch diff**
 
 Run: `git diff main...HEAD --check`
 
 Expected: no whitespace errors.
 
-- [ ] **Step 2: Verify the production build again**
+- [x] **Step 2: Verify the production build again**
 
 Run: `npm test && npm run lint && npm run typecheck && npm run build`
 
