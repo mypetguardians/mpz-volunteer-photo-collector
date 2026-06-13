@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { uploadSubmission } from "@/lib/photo-upload/orchestrator";
+import {
+  uploadSubmission,
+  type UploadProgress,
+} from "@/lib/photo-upload/orchestrator";
 
 const metadata = {
   submissionId: "123e4567-e89b-42d3-a456-426614174000",
@@ -16,6 +19,62 @@ const metadata = {
 } as const;
 
 describe("uploadSubmission", () => {
+  it("reports processing, byte transfer, Drive saving, and completion progress", async () => {
+    const progress: UploadProgress[] = [];
+
+    await uploadSubmission({
+      files: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
+      label: "김봉사",
+      metadata: { ...metadata, photoCount: 1 },
+      process: async (_file, _label, onStage) => {
+        onStage?.("decoding");
+        onStage?.("optimizing");
+        onStage?.("watermarking");
+        return {
+          original: new Blob(["0123456789"]),
+          watermarked: new Blob(["0123456789"]),
+        };
+      },
+      start: async () => ({ uploadSession: "session" }),
+      upload: async ({ onByteProgress }) => {
+        onByteProgress?.({ loaded: 5, total: 10 });
+        onByteProgress?.({ loaded: 10, total: 10 });
+      },
+      complete: async () => undefined,
+      onProgress: (value) => progress.push(value),
+    });
+
+    expect(progress).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          phase: "processing",
+          stage: "optimizing",
+          photoCurrent: 1,
+          photoTotal: 1,
+          percent: 7,
+        }),
+        expect.objectContaining({
+          phase: "transferring",
+          photoCurrent: 1,
+          photoTotal: 1,
+          percent: 55,
+        }),
+        expect.objectContaining({
+          phase: "saving",
+          photoCurrent: 1,
+          photoTotal: 1,
+          percent: 93,
+        }),
+        expect.objectContaining({
+          phase: "completing",
+          photoCurrent: 1,
+          photoTotal: 1,
+          percent: 95,
+        }),
+      ]),
+    );
+  });
+
   it("uploads both variants concurrently and prepares the next photo", async () => {
     const calls: string[] = [];
     let releaseFirstPhotoUploads: () => void = () => undefined;
