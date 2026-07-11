@@ -53,6 +53,12 @@ type DateGroup = {
   shelters: ShelterGroup[];
 };
 
+type AdminFilters = {
+  shelterName: string;
+  animalName: string;
+  photographerName: string;
+};
+
 const TOKEN_KEY = "mpz-admin-token";
 
 function formatDate(value: string | null): string {
@@ -73,18 +79,6 @@ function formatDateHeading(value: string | null): string {
 function formatBytes(value: number): string {
   if (value < 1024 * 1024) return `${Math.round(value / 1024)}KB`;
   return `${(value / 1024 / 1024).toFixed(1)}MB`;
-}
-
-function searchableText(submission: AdminSubmission): string {
-  return [
-    submission.shelterName,
-    submission.animalName,
-    submission.photographerName,
-    submission.organizationName,
-    submission.volunteerPhoneLast4,
-  ]
-    .join(" ")
-    .toLowerCase();
 }
 
 function groupSubmissions(submissions: AdminSubmission[]): DateGroup[] {
@@ -115,6 +109,19 @@ function groupSubmissions(submissions: AdminSubmission[]): DateGroup[] {
   }
 
   return dateGroups;
+}
+
+function uniqueValues(
+  submissions: AdminSubmission[],
+  selectValue: (submission: AdminSubmission) => string,
+): string[] {
+  return Array.from(
+    new Set(
+      submissions
+        .map((submission) => selectValue(submission).trim())
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => a.localeCompare(b, "ko"));
 }
 
 async function readJson<T>(
@@ -149,7 +156,11 @@ export function PhotoAdminClient() {
   const [loading, setLoading] = useState(false);
   const [savingPhotoId, setSavingPhotoId] = useState("");
   const [error, setError] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<AdminFilters>({
+    shelterName: "",
+    animalName: "",
+    photographerName: "",
+  });
   const [viewer, setViewer] = useState<PhotoViewerState | null>(null);
 
   const selectedCount = useMemo(
@@ -163,15 +174,57 @@ export function PhotoAdminClient() {
       ),
     [submissions],
   );
-  const visibleSubmissions = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-    return submissions
-      .filter((submission) =>
-        normalizedQuery
-          ? searchableText(submission).includes(normalizedQuery)
+  const shelterOptions = useMemo(
+    () => uniqueValues(submissions, (submission) => submission.shelterName),
+    [submissions],
+  );
+  const animalOptionSubmissions = useMemo(
+    () =>
+      submissions.filter((submission) =>
+        filters.shelterName
+          ? submission.shelterName === filters.shelterName
           : true,
-      );
-  }, [searchQuery, submissions]);
+      ),
+    [filters.shelterName, submissions],
+  );
+  const animalOptions = useMemo(
+    () =>
+      uniqueValues(
+        animalOptionSubmissions,
+        (submission) => submission.animalName,
+      ),
+    [animalOptionSubmissions],
+  );
+  const photographerOptionSubmissions = useMemo(
+    () =>
+      animalOptionSubmissions.filter((submission) =>
+        filters.animalName
+          ? submission.animalName === filters.animalName
+          : true,
+      ),
+    [animalOptionSubmissions, filters.animalName],
+  );
+  const photographerOptions = useMemo(
+    () =>
+      uniqueValues(
+        photographerOptionSubmissions,
+        (submission) => submission.photographerName,
+      ),
+    [photographerOptionSubmissions],
+  );
+  const visibleSubmissions = useMemo(
+    () =>
+      submissions.filter(
+        (submission) =>
+          (!filters.shelterName ||
+            submission.shelterName === filters.shelterName) &&
+          (!filters.animalName ||
+            submission.animalName === filters.animalName) &&
+          (!filters.photographerName ||
+            submission.photographerName === filters.photographerName),
+      ),
+    [filters, submissions],
+  );
   const groupedSubmissions = useMemo(
     () => groupSubmissions(visibleSubmissions),
     [visibleSubmissions],
@@ -199,6 +252,32 @@ export function PhotoAdminClient() {
     setToken(savedToken);
     setTokenInput(savedToken);
   }, []);
+
+  useEffect(() => {
+    setFilters((current) => {
+      const next = {
+        shelterName:
+          current.shelterName && !shelterOptions.includes(current.shelterName)
+            ? ""
+            : current.shelterName,
+        animalName:
+          current.animalName && !animalOptions.includes(current.animalName)
+            ? ""
+            : current.animalName,
+        photographerName:
+          current.photographerName &&
+          !photographerOptions.includes(current.photographerName)
+            ? ""
+            : current.photographerName,
+      };
+
+      return next.shelterName === current.shelterName &&
+        next.animalName === current.animalName &&
+        next.photographerName === current.photographerName
+        ? current
+        : next;
+    });
+  }, [animalOptions, photographerOptions, shelterOptions]);
 
   const loadSubmissions = useCallback(async (nextToken = token) => {
     setLoading(true);
@@ -322,7 +401,11 @@ export function PhotoAdminClient() {
               setToken("");
               setTokenInput("");
               setSubmissions([]);
-              setSearchQuery("");
+              setFilters({
+                shelterName: "",
+                animalName: "",
+                photographerName: "",
+              });
               setViewer(null);
             }}
             className="rounded-xl bg-[#eaf3fb] px-4 py-2 text-sm font-bold text-[#39566d]"
@@ -333,16 +416,71 @@ export function PhotoAdminClient() {
       </div>
 
       {submissions.length > 0 && (
-        <div className="rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)]">
+        <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)] sm:grid-cols-3">
           <label className="block text-sm font-bold text-[#39566d]">
-            검색
-            <input
-              aria-label="관리자 사진 검색"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] px-4 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
-              placeholder="보호센터, 동물, 촬영자, 휴대폰 뒷자리"
-            />
+            보호센터
+            <select
+              aria-label="보호센터 필터"
+              value={filters.shelterName}
+              onChange={(event) =>
+                setFilters({
+                  shelterName: event.target.value,
+                  animalName: "",
+                  photographerName: "",
+                })
+              }
+              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+            >
+              <option value="">전체 보호센터</option>
+              {shelterOptions.map((shelterName) => (
+                <option key={shelterName} value={shelterName}>
+                  {shelterName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-bold text-[#39566d]">
+            동물
+            <select
+              aria-label="동물 필터"
+              value={filters.animalName}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  animalName: event.target.value,
+                  photographerName: "",
+                }))
+              }
+              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+            >
+              <option value="">전체 동물</option>
+              {animalOptions.map((animalName) => (
+                <option key={animalName} value={animalName}>
+                  {animalName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-bold text-[#39566d]">
+            촬영자
+            <select
+              aria-label="촬영자 필터"
+              value={filters.photographerName}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  photographerName: event.target.value,
+                }))
+              }
+              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+            >
+              <option value="">전체 촬영자</option>
+              {photographerOptions.map((photographerName) => (
+                <option key={photographerName} value={photographerName}>
+                  {photographerName}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
       )}

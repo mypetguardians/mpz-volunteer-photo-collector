@@ -108,7 +108,7 @@ async function renderLoadedAdmin() {
   sessionStorage.setItem("mpz-admin-token", token);
   setupFetch();
   render(<PhotoAdminClient />);
-  await screen.findByText("마롱");
+  await screen.findByRole("heading", { name: "마롱" });
 }
 
 describe("PhotoAdminClient", () => {
@@ -141,23 +141,73 @@ describe("PhotoAdminClient", () => {
     ).toBeInTheDocument();
   });
 
-  it("filters submissions by shelter, animal, and photographer text", async () => {
+  it("filters submissions with cascading shelter, animal, and photographer selects", async () => {
     await renderLoadedAdmin();
 
-    fireEvent.change(screen.getByLabelText("관리자 사진 검색"), {
-      target: { value: "김보미" },
+    expect(screen.queryByLabelText("관리자 사진 검색")).not.toBeInTheDocument();
+
+    const shelterFilter = screen.getByLabelText("보호센터 필터");
+    const animalFilter = screen.getByLabelText("동물 필터");
+    const photographerFilter = screen.getByLabelText("촬영자 필터");
+
+    expect(within(shelterFilter).getByRole("option", {
+      name: "서울시립 동물복지 지원센터",
+    })).toBeInTheDocument();
+    expect(within(shelterFilter).getByRole("option", {
+      name: "행복보호소",
+    })).toBeInTheDocument();
+
+    fireEvent.change(shelterFilter, {
+      target: { value: "서울시립 동물복지 지원센터" },
     });
 
-    expect(screen.getByText("초코")).toBeInTheDocument();
-    expect(screen.queryByText("마롱")).not.toBeInTheDocument();
-    expect(screen.queryByText("콩이")).not.toBeInTheDocument();
+    expect(within(animalFilter).getByRole("option", {
+      name: "마롱",
+    })).toBeInTheDocument();
+    expect(within(animalFilter).getByRole("option", {
+      name: "초코",
+    })).toBeInTheDocument();
+    expect(within(animalFilter).queryByRole("option", {
+      name: "콩이",
+    })).not.toBeInTheDocument();
+    expect(within(photographerFilter).getByRole("option", {
+      name: "유가희",
+    })).toBeInTheDocument();
+    expect(within(photographerFilter).getByRole("option", {
+      name: "김보미",
+    })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("관리자 사진 검색"), {
+    fireEvent.change(animalFilter, { target: { value: "초코" } });
+    expect(
+      screen.getByRole("heading", { name: "초코" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "마롱" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "콩이" }),
+    ).not.toBeInTheDocument();
+    expect(within(photographerFilter).getByRole("option", {
+      name: "김보미",
+    })).toBeInTheDocument();
+    expect(within(photographerFilter).queryByRole("option", {
+      name: "유가희",
+    })).not.toBeInTheDocument();
+
+    fireEvent.change(shelterFilter, {
       target: { value: "행복보호소" },
     });
 
-    expect(screen.getByText("콩이")).toBeInTheDocument();
-    expect(screen.queryByText("초코")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "콩이" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "마롱" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "초코" }),
+    ).not.toBeInTheDocument();
+    expect(animalFilter).toHaveValue("");
   });
 
   it("does not show a selected-only filter because selection immediately requests watermarking", async () => {
@@ -166,14 +216,16 @@ describe("PhotoAdminClient", () => {
     expect(
       screen.queryByRole("button", { name: "채택된 사진만 보기" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("초코")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "초코" }),
+    ).toBeInTheDocument();
   });
 
   it("opens a large photo viewer with navigation, download, and selection", async () => {
     const fetchMock = setupFetch();
     sessionStorage.setItem("mpz-admin-token", token);
     render(<PhotoAdminClient />);
-    await screen.findByText("마롱");
+    await screen.findByRole("heading", { name: "마롱" });
 
     fireEvent.click(screen.getByRole("button", { name: "marong-1.jpg 크게 보기" }));
 
