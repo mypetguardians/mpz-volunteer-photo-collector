@@ -1,0 +1,253 @@
+const DEFAULT_BUCKET = "volunteer-photos";
+const SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60;
+
+type SupabaseAdminConfig = {
+  url: string;
+  apiKey: string;
+  bucket: string;
+};
+
+type SubmissionRow = {
+  id: string;
+  created_at: string;
+  completed_at: string | null;
+  status: string;
+  shelter_name: string;
+  animal_name: string;
+  animal_description: string;
+  photographer_name: string;
+  organization_name: string;
+  photo_count: number;
+};
+
+type PhotoFileRow = {
+  id: string;
+  submission_id: string;
+  created_at: string;
+  photo_index: number;
+  storage_bucket: string;
+  storage_path: string;
+  original_file_name: string;
+  content_type: string;
+  byte_size: number;
+  selected_for_promotion: boolean;
+  watermark_status: string;
+  watermarked_storage_path: string | null;
+};
+
+export type AdminPhotoFile = {
+  id: string;
+  photoIndex: number;
+  signedUrl: string;
+  originalFileName: string;
+  byteSize: number;
+  selectedForPromotion: boolean;
+  watermarkStatus: string;
+};
+
+export type AdminSubmission = {
+  id: string;
+  createdAt: string;
+  completedAt: string | null;
+  shelterName: string;
+  animalName: string;
+  animalDescription: string;
+  photographerName: string;
+  organizationName: string;
+  photoCount: number;
+  photos: AdminPhotoFile[];
+};
+
+export type SetPhotoSelectionInput = {
+  photoFileId: string;
+  selected: boolean;
+};
+
+function config(): SupabaseAdminConfig {
+  const url = process.env.SUPABASE_URL;
+  const apiKey =
+    process.env.SUPABASE_ADMIN_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !apiKey) {
+    throw new Error("Supabase admin service is not configured.");
+  }
+
+  return {
+    url: url.replace(/\/$/, ""),
+    apiKey,
+    bucket: process.env.SUPABASE_STORAGE_BUCKET || DEFAULT_BUCKET,
+  };
+}
+
+function headers(configValue: SupabaseAdminConfig): HeadersInit {
+  return {
+    apikey: configValue.apiKey,
+    authorization: `Bearer ${configValue.apiKey}`,
+  };
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+  return (await response.json()) as T;
+}
+
+async function assertOk(response: Response): Promise<void> {
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+}
+
+function restUrl(path: string, params: Record<string, string>): string {
+  const supabase = config();
+  const searchParams = new URLSearchParams(params);
+  return `${supabase.url}/rest/v1/${path}?${searchParams.toString()}`;
+}
+
+function signedUrlFromResponse(
+  supabase: SupabaseAdminConfig,
+  result: { signedURL?: string; signedUrl?: string },
+): string {
+  const signedUrl = result.signedURL || result.signedUrl || "";
+  if (signedUrl.startsWith("http")) return signedUrl;
+  return `${supabase.url}/storage/v1${signedUrl}`;
+}
+
+async function createSignedUrl(
+  supabase: SupabaseAdminConfig,
+  storagePath: string,
+): Promise<string> {
+  const response = await fetch(
+    `${supabase.url}/storage/v1/object/sign/${supabase.bucket}/${storagePath}`,
+    {
+      method: "POST",
+      headers: {
+        ...headers(supabase),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ expiresIn: SIGNED_URL_EXPIRES_IN_SECONDS }),
+    },
+  );
+
+  return signedUrlFromResponse(
+    supabase,
+    await readJson<{ signedURL?: string; signedUrl?: string }>(response),
+  );
+}
+
+export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
+  const supabase = config();
+  const submissionResponse = await fetch(
+    restUrl("photo_submissions", {
+      select:
+        "id,created_at,completed_at,status,shelter_name,animal_name,animal_description,photographer_name,organization_name,photo_count",
+      status: "eq.completed",
+      order: "completed_at.desc.nullslast,created_at.desc",
+      limit: "50",
+    }),
+    { headers: headers(supabase) },
+  );
+  const submissions = await readJson<SubmissionRow[]>(submissionResponse);
+
+  if (submissions.length === 0) return [];
+
+  const submissionIds = submissions.map((submission) => submission.id);
+  const filesResponse = await fetch(
+    restUrl("photo_files", {
+      select:
+        "id,submission_id,created_at,photo_index,storage_bucket,storage_path,original_file_name,content_type,byte_size,selected_for_promotion,watermark_status,watermarked_storage_path",
+      submission_id: `in.(${submissionIds.join(",")})`,
+      variant: "eq.original",
+      order: "photo_index.asc",
+    }),
+    { headers: headers(supabase) },
+  );
+  const files = await readJson<PhotoFileRow[]>(filesResponse);
+  const filesBySubmission = new Map<string, PhotoFileRow[]>();
+
+  for (const file of files) {
+    const list = filesBySubmission.get(file.submission_id) || [];
+    list.push(file);
+    filesBySubmission.set(file.submission_id, list);
+  }
+
+  return Promise.all(
+    submissions.map(async (submission) => ({
+      id: submission.id,
+      createdAt: submission.created_at,
+      completedAt: submission.completed_at,
+      shelterName: submission.shelter_name,
+      animalName: submission.animal_name,
+      animalDescription: submission.animal_description,
+      photographerName: submission.photographer_name,
+      organizationName: submission.organization_name,
+      photoCount: submission.photo_count,
+      photos: await Promise.all(
+        (filesBySubmission.get(submission.id) || []).map(async (file) => ({
+          id: file.id,
+          photoIndex: file.photo_index,
+          signedUrl: await createSignedUrl(supabase, file.storage_path),
+          originalFileName: file.original_file_name,
+          byteSize: file.byte_size,
+          selectedForPromotion: file.selected_for_promotion,
+          watermarkStatus: file.watermark_status,
+        })),
+      ),
+    })),
+  );
+}
+
+export async function setPhotoSelection({
+  photoFileId,
+  selected,
+}: SetPhotoSelectionInput): Promise<void> {
+  const supabase = config();
+  const currentResponse = await fetch(
+    restUrl("photo_files", {
+      select: "watermark_status",
+      id: `eq.${photoFileId}`,
+      variant: "eq.original",
+      limit: "1",
+    }),
+    { headers: headers(supabase) },
+  );
+  const [current] = await readJson<{ watermark_status: string }[]>(
+    currentResponse,
+  );
+
+  if (!current) {
+    throw new Error("photo file not found");
+  }
+
+  const body: {
+    selected_for_promotion: boolean;
+    watermark_status?: string;
+  } = {
+    selected_for_promotion: selected,
+  };
+
+  if (selected) {
+    body.watermark_status = "requested";
+  } else if (current.watermark_status !== "completed") {
+    body.watermark_status = "pending";
+  }
+
+  const updateResponse = await fetch(
+    restUrl("photo_files", {
+      id: `eq.${photoFileId}`,
+      variant: "eq.original",
+    }),
+    {
+      method: "PATCH",
+      headers: {
+        ...headers(supabase),
+        "content-type": "application/json",
+        prefer: "return=minimal",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+
+  await assertOk(updateResponse);
+}
