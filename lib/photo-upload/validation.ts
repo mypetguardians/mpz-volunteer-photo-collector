@@ -43,6 +43,12 @@ const metadataSchema: z.ZodType<SubmissionMetadata> = z.object({
     .string({ error: "봉사단체명을 확인해 주세요." })
     .trim()
     .max(80, { error: "봉사단체명은 80자 이하로 입력해 주세요." }),
+  volunteerPhoneLast4: z
+    .string({ error: "휴대폰 번호 뒷자리를 확인해 주세요." })
+    .trim()
+    .regex(/^$|^\d{4}$/, {
+      error: "휴대폰 번호 뒷자리는 숫자 4자리로 입력해 주세요.",
+    }),
   directPhotoConsent: z.literal(true, {
     error: "사진 촬영 및 제출에 동의해 주세요.",
   }),

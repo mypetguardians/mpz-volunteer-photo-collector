@@ -5,6 +5,7 @@ export type SubmissionMetadata = {
   animalDescription: string;
   photographerName: string;
   organizationName: string;
+  volunteerPhoneLast4: string;
   directPhotoConsent: true;
   promotionConsent: true;
   honeypot: string;

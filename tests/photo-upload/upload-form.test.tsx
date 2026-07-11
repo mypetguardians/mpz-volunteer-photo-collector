@@ -55,9 +55,12 @@ describe("UploadForm", () => {
     expect(screen.getByRole("group", { name: "촬영자 정보" })).toContainElement(
       screen.getByLabelText("봉사단체명"),
     );
+    expect(screen.getByRole("group", { name: "촬영자 정보" })).toContainElement(
+      screen.getByLabelText("휴대폰 뒷자리 4자리"),
+    );
     expect(
       screen.getByText(
-        "입력한 촬영자 이름과 봉사단체명은 사진 우측 하단에 표시됩니다.",
+        "이름과 단체명은 사진 우측 하단에 표시되고, 휴대폰 뒷자리는 나중에 봉사자 기록을 연결할 때만 사용돼요.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("동물 소개")).not.toBeVisible();
@@ -94,6 +97,7 @@ describe("UploadForm", () => {
         shelterName: "행복보호소",
         photographerName: "김보미",
         organizationName: "함께봉사단",
+        volunteerPhoneLast4: "1234",
       }),
     );
 
@@ -106,6 +110,7 @@ describe("UploadForm", () => {
     });
     expect(screen.getByLabelText("촬영자 이름")).toHaveValue("김보미");
     expect(screen.getByLabelText("봉사단체명")).toHaveValue("함께봉사단");
+    expect(screen.getByLabelText("휴대폰 뒷자리 4자리")).toHaveValue("1234");
     expect(screen.getByLabelText("동물 이름")).toHaveValue("");
     expect(screen.getByLabelText("동물 소개")).toHaveValue("");
   });
@@ -116,6 +121,7 @@ describe("UploadForm", () => {
     const shelter = screen.getByLabelText("보호센터명");
     const photographer = screen.getByLabelText("촬영자 이름");
     const organization = screen.getByLabelText("봉사단체명");
+    const phoneLast4 = screen.getByLabelText("휴대폰 뒷자리 4자리");
 
     fireEvent.change(shelter, { target: { value: "새보호소" } });
     fireEvent.blur(shelter);
@@ -123,11 +129,14 @@ describe("UploadForm", () => {
     fireEvent.blur(photographer);
     fireEvent.change(organization, { target: { value: "새봉사단" } });
     fireEvent.blur(organization);
+    fireEvent.change(phoneLast4, { target: { value: "6789" } });
+    fireEvent.blur(phoneLast4);
 
     expect(loadUploadPreferences()).toEqual({
       shelterName: "새보호소",
       photographerName: "이여름",
       organizationName: "새봉사단",
+      volunteerPhoneLast4: "6789",
     });
   });
 
@@ -138,6 +147,7 @@ describe("UploadForm", () => {
         shelterName: "",
         photographerName: "",
         organizationName: "함께봉사단",
+        volunteerPhoneLast4: "",
       }),
     );
     render(<UploadForm />);

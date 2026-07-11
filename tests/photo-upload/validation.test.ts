@@ -13,6 +13,7 @@ const validMetadata = {
   animalDescription: "",
   photographerName: "김봉사",
   organizationName: "",
+  volunteerPhoneLast4: "",
   directPhotoConsent: true,
   promotionConsent: true,
   honeypot: "",
@@ -29,6 +30,7 @@ describe("validateMetadata", () => {
         animalDescription: " 사람을 좋아해요. ",
         photographerName: " 김봉사 ",
         organizationName: " MPZ 봉사단 ",
+        volunteerPhoneLast4: " 1234 ",
       }),
     ).toEqual({
       ...validMetadata,
@@ -37,7 +39,24 @@ describe("validateMetadata", () => {
       animalDescription: "사람을 좋아해요.",
       photographerName: "김봉사",
       organizationName: "MPZ 봉사단",
+      volunteerPhoneLast4: "1234",
     });
+  });
+
+  it("accepts an empty optional phone suffix and rejects non-four-digit values", () => {
+    expect(
+      validateMetadata({
+        ...validMetadata,
+        volunteerPhoneLast4: "",
+      }).volunteerPhoneLast4,
+    ).toBe("");
+
+    expect(() =>
+      validateMetadata({
+        ...validMetadata,
+        volunteerPhoneLast4: "12ab",
+      }),
+    ).toThrow("휴대폰 번호 뒷자리는 숫자 4자리로 입력해 주세요.");
   });
 
   it("rejects an animal description longer than 500 characters", () => {

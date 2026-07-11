@@ -105,6 +105,7 @@ describe("photo upload API routes", () => {
       const request = JSON.parse(String(init?.body));
       expect(request.request_fingerprint).toMatch(/^[0-9a-f]{64}$/);
       expect(request.request_fingerprint).not.toContain("203.0.113.10");
+      expect(request.volunteer_phone_last4).toBe("1234");
       expect(request.volunteer_user_id).toBeUndefined();
       return new Response(null, { status: 201 });
     });
@@ -124,6 +125,7 @@ describe("photo upload API routes", () => {
           animalDescription: "사람을 좋아하고 산책을 즐겨요.",
           photographerName: "김봉사",
           organizationName: "",
+          volunteerPhoneLast4: "1234",
           directPhotoConsent: true,
           promotionConsent: true,
           honeypot: "",

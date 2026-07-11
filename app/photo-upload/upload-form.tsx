@@ -84,6 +84,7 @@ export function UploadForm({
     shelterName: "",
     photographerName: "",
     organizationName: "",
+    volunteerPhoneLast4: "",
   });
   const filesRef = useRef<File[]>([]);
   const retryRef = useRef<null | (() => Promise<void>)>(null);
@@ -169,6 +170,7 @@ export function UploadForm({
         animalDescription: data.get("animalDescription") ?? "",
         photographerName: data.get("photographerName"),
         organizationName: data.get("organizationName") ?? "",
+        volunteerPhoneLast4: data.get("volunteerPhoneLast4") ?? "",
         directPhotoConsent: data.get("directPhotoConsent") === "on",
         promotionConsent: data.get("promotionConsent") === "on",
         honeypot: data.get("website") ?? "",
@@ -309,7 +311,7 @@ export function UploadForm({
             />
           </label>
           <div
-            className="grid grid-cols-2 gap-3"
+            className="grid grid-cols-2 gap-3 sm:grid-cols-3"
             role="group"
             aria-label="촬영자 정보"
           >
@@ -363,9 +365,36 @@ export function UploadForm({
                 disabled={busy}
               />
             </label>
+            <label className="col-span-2 block min-w-0 text-sm font-bold sm:col-span-1">
+              휴대폰 뒷자리{" "}
+              <span className="font-normal text-[#8298aa]">(선택)</span>
+              <input
+                className={`${inputClass} px-3`}
+                name="volunteerPhoneLast4"
+                aria-label="휴대폰 뒷자리 4자리"
+                placeholder="1234"
+                value={preferences.volunteerPhoneLast4}
+                onChange={(event) =>
+                  updatePreference(
+                    "volunteerPhoneLast4",
+                    event.target.value.replace(/\D/g, "").slice(0, 4),
+                  )
+                }
+                onBlur={(event) =>
+                  saveUploadPreference(
+                    "volunteerPhoneLast4",
+                    event.target.value,
+                  )
+                }
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                disabled={busy}
+              />
+            </label>
           </div>
           <p className="-mt-2 text-xs leading-5 text-[#6f8799]">
-            입력한 촬영자 이름과 봉사단체명은 사진 우측 하단에 표시됩니다.
+            이름과 단체명은 사진 우측 하단에 표시되고, 휴대폰 뒷자리는 나중에 봉사자 기록을 연결할 때만 사용돼요.
           </p>
           <div>
             <button

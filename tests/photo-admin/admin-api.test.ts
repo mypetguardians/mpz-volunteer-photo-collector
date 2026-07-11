@@ -49,6 +49,7 @@ describe("photo admin API routes", () => {
             animal_description: "사람을 좋아해요.",
             photographer_name: "유가희",
             organization_name: "단체",
+            volunteer_phone_last4: "1234",
             photo_count: 1,
           },
         ]),
@@ -92,6 +93,7 @@ describe("photo admin API routes", () => {
         {
           id: submissionId,
           animalName: "마롱",
+          volunteerPhoneLast4: "1234",
           photos: [
             {
               id: photoFileId,

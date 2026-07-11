@@ -5,12 +5,14 @@ export type UploadPreferences = {
   shelterName: string;
   photographerName: string;
   organizationName: string;
+  volunteerPhoneLast4: string;
 };
 
 const EMPTY_PREFERENCES: UploadPreferences = {
   shelterName: "",
   photographerName: "",
   organizationName: "",
+  volunteerPhoneLast4: "",
 };
 
 function resolveStorage(storage?: Storage): Storage {
@@ -35,6 +37,10 @@ export function loadUploadPreferences(
       organizationName:
         typeof parsed.organizationName === "string"
           ? parsed.organizationName
+          : "",
+      volunteerPhoneLast4:
+        typeof parsed.volunteerPhoneLast4 === "string"
+          ? parsed.volunteerPhoneLast4
           : "",
     };
   } catch {

@@ -17,6 +17,7 @@ type SubmissionRow = {
   animal_description: string;
   photographer_name: string;
   organization_name: string;
+  volunteer_phone_last4?: string;
   photo_count: number;
 };
 
@@ -54,6 +55,7 @@ export type AdminSubmission = {
   animalDescription: string;
   photographerName: string;
   organizationName: string;
+  volunteerPhoneLast4: string;
   photoCount: number;
   photos: AdminPhotoFile[];
 };
@@ -114,6 +116,13 @@ function signedUrlFromResponse(
   return `${supabase.url}/storage/v1${signedUrl}`;
 }
 
+function isMissingVolunteerPhoneColumn(errorText: string): boolean {
+  return (
+    errorText.includes("volunteer_phone_last4") &&
+    (errorText.includes("column") || errorText.includes("schema cache"))
+  );
+}
+
 async function createSignedUrl(
   supabase: SupabaseAdminConfig,
   storagePath: string,
@@ -136,19 +145,51 @@ async function createSignedUrl(
   );
 }
 
-export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
-  const supabase = config();
+async function fetchSubmissionRows(
+  supabase: SupabaseAdminConfig,
+  includeVolunteerPhoneLast4: boolean,
+): Promise<SubmissionRow[]> {
+  const selectFields = [
+    "id",
+    "created_at",
+    "completed_at",
+    "status",
+    "shelter_name",
+    "animal_name",
+    "animal_description",
+    "photographer_name",
+    "organization_name",
+    includeVolunteerPhoneLast4 ? "volunteer_phone_last4" : "",
+    "photo_count",
+  ].filter(Boolean);
+
   const submissionResponse = await fetch(
     restUrl("photo_submissions", {
-      select:
-        "id,created_at,completed_at,status,shelter_name,animal_name,animal_description,photographer_name,organization_name,photo_count",
+      select: selectFields.join(","),
       status: "eq.completed",
       order: "completed_at.desc.nullslast,created_at.desc",
       limit: "50",
     }),
     { headers: headers(supabase) },
   );
-  const submissions = await readJson<SubmissionRow[]>(submissionResponse);
+
+  if (!submissionResponse.ok) {
+    const errorText = await submissionResponse.text();
+    if (
+      includeVolunteerPhoneLast4 &&
+      isMissingVolunteerPhoneColumn(errorText)
+    ) {
+      return fetchSubmissionRows(supabase, false);
+    }
+    throw new Error(errorText);
+  }
+
+  return (await submissionResponse.json()) as SubmissionRow[];
+}
+
+export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
+  const supabase = config();
+  const submissions = await fetchSubmissionRows(supabase, true);
 
   if (submissions.length === 0) return [];
 
@@ -182,6 +223,7 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
       animalDescription: submission.animal_description,
       photographerName: submission.photographer_name,
       organizationName: submission.organization_name,
+      volunteerPhoneLast4: submission.volunteer_phone_last4 || "",
       photoCount: submission.photo_count,
       photos: await Promise.all(
         (filesBySubmission.get(submission.id) || []).map(async (file) => ({

@@ -53,6 +53,15 @@ async function assertOk(response: Response): Promise<void> {
   }
 }
 
+function isMissingVolunteerPhoneColumn(errorText: string): boolean {
+  return (
+    errorText.includes("volunteer_phone_last4") &&
+    (errorText.includes("Could not find") ||
+      errorText.includes("schema cache") ||
+      errorText.includes("column"))
+  );
+}
+
 function todaySeoul(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
@@ -71,6 +80,19 @@ export async function createSubmission({
   requestFingerprint,
 }: CreateSubmissionInput): Promise<void> {
   const supabase = config();
+  const body = {
+    id: metadata.submissionId,
+    shelter_name: metadata.shelterName,
+    animal_name: metadata.animalName,
+    animal_description: metadata.animalDescription,
+    photographer_name: metadata.photographerName,
+    organization_name: metadata.organizationName,
+    volunteer_phone_last4: metadata.volunteerPhoneLast4,
+    photo_count: metadata.photoCount,
+    direct_photo_consent: metadata.directPhotoConsent,
+    promotion_consent: metadata.promotionConsent,
+    request_fingerprint: requestFingerprint,
+  };
   const response = await fetch(`${supabase.url}/rest/v1/photo_submissions`, {
     method: "POST",
     headers: {
@@ -78,19 +100,31 @@ export async function createSubmission({
       "content-type": "application/json",
       prefer: "return=minimal",
     },
-    body: JSON.stringify({
-      id: metadata.submissionId,
-      shelter_name: metadata.shelterName,
-      animal_name: metadata.animalName,
-      animal_description: metadata.animalDescription,
-      photographer_name: metadata.photographerName,
-      organization_name: metadata.organizationName,
-      photo_count: metadata.photoCount,
-      direct_photo_consent: metadata.directPhotoConsent,
-      promotion_consent: metadata.promotionConsent,
-      request_fingerprint: requestFingerprint,
-    }),
+    body: JSON.stringify(body),
   });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    if (isMissingVolunteerPhoneColumn(errorText)) {
+      const { volunteer_phone_last4: _ignored, ...fallbackBody } = body;
+      void _ignored;
+      const fallbackResponse = await fetch(
+        `${supabase.url}/rest/v1/photo_submissions`,
+        {
+          method: "POST",
+          headers: {
+            ...headers(supabase),
+            "content-type": "application/json",
+            prefer: "return=minimal",
+          },
+          body: JSON.stringify(fallbackBody),
+        },
+      );
+      await assertOk(fallbackResponse);
+      return;
+    }
+    throw new Error(errorText);
+  }
 
   await assertOk(response);
 }

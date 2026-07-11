@@ -17,6 +17,7 @@ describe("upload preferences", () => {
         shelterName: "행복보호소",
         photographerName: "김보미",
         organizationName: "함께봉사단",
+        volunteerPhoneLast4: "1234",
       }),
     );
 
@@ -24,6 +25,7 @@ describe("upload preferences", () => {
       shelterName: "행복보호소",
       photographerName: "김보미",
       organizationName: "함께봉사단",
+      volunteerPhoneLast4: "1234",
     });
   });
 
@@ -34,6 +36,7 @@ describe("upload preferences", () => {
         shelterName: "행복보호소",
         photographerName: "김보미",
         organizationName: "함께봉사단",
+        volunteerPhoneLast4: "1234",
       }),
     );
 
@@ -43,6 +46,7 @@ describe("upload preferences", () => {
       shelterName: "새보호소",
       photographerName: "김보미",
       organizationName: "함께봉사단",
+      volunteerPhoneLast4: "1234",
     });
   });
 
@@ -51,6 +55,14 @@ describe("upload preferences", () => {
     saveUploadPreference("organizationName", "");
 
     expect(loadUploadPreferences().organizationName).toBe("");
+  });
+
+  it("remembers and clears the optional phone suffix", () => {
+    saveUploadPreference("volunteerPhoneLast4", "1234");
+    expect(loadUploadPreferences().volunteerPhoneLast4).toBe("1234");
+
+    saveUploadPreference("volunteerPhoneLast4", "");
+    expect(loadUploadPreferences().volunteerPhoneLast4).toBe("");
   });
 
   it("falls back to empty values when storage access is blocked", () => {
@@ -67,6 +79,7 @@ describe("upload preferences", () => {
       shelterName: "",
       photographerName: "",
       organizationName: "",
+      volunteerPhoneLast4: "",
     });
     expect(() =>
       saveUploadPreference("shelterName", "행복보호소", blockedStorage),
@@ -80,6 +93,7 @@ describe("upload preferences", () => {
         shelterName: 42,
         photographerName: null,
         organizationName: "함께봉사단",
+        volunteerPhoneLast4: 1234,
       }),
     );
 
@@ -87,6 +101,7 @@ describe("upload preferences", () => {
       shelterName: "",
       photographerName: "",
       organizationName: "함께봉사단",
+      volunteerPhoneLast4: "",
     });
   });
 });

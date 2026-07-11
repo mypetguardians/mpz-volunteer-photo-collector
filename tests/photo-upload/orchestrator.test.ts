@@ -12,6 +12,7 @@ const metadata = {
   animalDescription: "사람을 좋아해요.",
   photographerName: "김봉사",
   organizationName: "MPZ 봉사단",
+  volunteerPhoneLast4: "",
   directPhotoConsent: true,
   promotionConsent: true,
   honeypot: "",

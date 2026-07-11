@@ -27,6 +27,7 @@ type AdminSubmission = {
   animalDescription: string;
   photographerName: string;
   organizationName: string;
+  volunteerPhoneLast4: string;
   photoCount: number;
   photos: AdminPhotoFile[];
 };
@@ -263,6 +264,9 @@ export function PhotoAdminClient() {
                 {submission.shelterName} · {submission.photographerName}
                 {submission.organizationName
                   ? ` / ${submission.organizationName}`
+                  : ""}
+                {submission.volunteerPhoneLast4
+                  ? ` · 휴대폰 ${submission.volunteerPhoneLast4}`
                   : ""}
               </p>
             </div>
