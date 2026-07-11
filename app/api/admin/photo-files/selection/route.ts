@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     await setPhotoSelection(selectionSchema.parse(await request.json()));
     return NextResponse.json({ ok: true });
   } catch (error) {
+    console.error("Failed to update admin photo selection", error);
     const status =
       error instanceof z.ZodError || error instanceof SyntaxError ? 400 : 502;
     return NextResponse.json(

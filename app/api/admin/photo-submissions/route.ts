@@ -12,7 +12,8 @@ export async function GET(request: Request) {
       ok: true,
       submissions: await listAdminSubmissions(),
     });
-  } catch {
+  } catch (error) {
+    console.error("Failed to list admin photo submissions", error);
     return NextResponse.json(
       {
         ok: false,
