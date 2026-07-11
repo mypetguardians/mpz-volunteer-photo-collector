@@ -150,7 +150,6 @@ export function PhotoAdminClient() {
   const [savingPhotoId, setSavingPhotoId] = useState("");
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedOnly, setSelectedOnly] = useState(false);
   const [viewer, setViewer] = useState<PhotoViewerState | null>(null);
 
   const selectedCount = useMemo(
@@ -171,20 +170,8 @@ export function PhotoAdminClient() {
         normalizedQuery
           ? searchableText(submission).includes(normalizedQuery)
           : true,
-      )
-      .filter((submission) =>
-        selectedOnly
-          ? submission.photos.some((photo) => photo.selectedForPromotion)
-          : true,
-      )
-      .map((submission) => ({
-        ...submission,
-        photos: selectedOnly
-          ? submission.photos.filter((photo) => photo.selectedForPromotion)
-          : submission.photos,
-      }))
-      .filter((submission) => submission.photos.length > 0);
-  }, [searchQuery, selectedOnly, submissions]);
+      );
+  }, [searchQuery, submissions]);
   const groupedSubmissions = useMemo(
     () => groupSubmissions(visibleSubmissions),
     [visibleSubmissions],
@@ -336,7 +323,6 @@ export function PhotoAdminClient() {
               setTokenInput("");
               setSubmissions([]);
               setSearchQuery("");
-              setSelectedOnly(false);
               setViewer(null);
             }}
             className="rounded-xl bg-[#eaf3fb] px-4 py-2 text-sm font-bold text-[#39566d]"
@@ -347,7 +333,7 @@ export function PhotoAdminClient() {
       </div>
 
       {submissions.length > 0 && (
-        <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)] sm:grid-cols-[1fr_auto] sm:items-end">
+        <div className="rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)]">
           <label className="block text-sm font-bold text-[#39566d]">
             검색
             <input
@@ -358,18 +344,6 @@ export function PhotoAdminClient() {
               placeholder="보호센터, 동물, 촬영자, 휴대폰 뒷자리"
             />
           </label>
-          <button
-            type="button"
-            aria-pressed={selectedOnly}
-            onClick={() => setSelectedOnly((value) => !value)}
-            className={`min-h-11 rounded-xl px-4 text-sm font-extrabold transition ${
-              selectedOnly
-                ? "bg-[#2563eb] text-white"
-                : "bg-[#eaf3fb] text-[#2563eb]"
-            }`}
-          >
-            {selectedOnly ? "전체 사진 보기" : "채택된 사진만 보기"}
-          </button>
         </div>
       )}
 

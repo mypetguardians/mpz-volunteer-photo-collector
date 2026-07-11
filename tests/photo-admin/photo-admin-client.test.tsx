@@ -160,16 +160,13 @@ describe("PhotoAdminClient", () => {
     expect(screen.queryByText("초코")).not.toBeInTheDocument();
   });
 
-  it("can show only submissions with selected photos", async () => {
+  it("does not show a selected-only filter because selection immediately requests watermarking", async () => {
     await renderLoadedAdmin();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "채택된 사진만 보기" }),
-    );
-
-    expect(screen.getByText("마롱")).toBeInTheDocument();
-    expect(screen.getByText("콩이")).toBeInTheDocument();
-    expect(screen.queryByText("초코")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "채택된 사진만 보기" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("초코")).toBeInTheDocument();
   });
 
   it("opens a large photo viewer with navigation, download, and selection", async () => {
