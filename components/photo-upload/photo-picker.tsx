@@ -25,18 +25,18 @@ export function PhotoPicker({
 
   return (
     <section aria-label="사진 업로드">
-      <div className="rounded-2xl border-2 border-dashed border-[#7cc4f5] bg-[#eaf6ff] p-4">
-        <p
-          className="mb-2 rounded-lg bg-white px-3 py-2 text-center text-sm font-extrabold text-[#1d5f91]"
+      <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-[#7cc4f5] bg-[#eaf6ff] p-4 text-center transition active:scale-[0.99] has-[:disabled]:cursor-wait has-[:disabled]:opacity-60">
+        <span
+          className="mx-auto flex min-h-14 w-full items-center justify-center rounded-2xl bg-[#2563eb] px-5 text-base font-extrabold text-white shadow-lg shadow-[#2563eb]/20"
           aria-live="polite"
         >
           {files.length > 0
             ? `사진 ${files.length}장 선택됨`
-            : "사진을 선택해 주세요"}
-        </p>
+            : "사진을 선택해주세요"}
+        </span>
         <input
           aria-label={files.length > 0 ? "사진 더 선택" : "사진 선택"}
-          className="block w-full cursor-pointer rounded-xl border border-[#b9d9ef] bg-white p-2 text-left text-[0] text-transparent file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#2563eb] file:px-4 file:py-3 file:text-sm file:font-bold file:text-white disabled:cursor-wait disabled:opacity-60"
+          className="sr-only"
           type="file"
           accept="image/*"
           multiple
@@ -44,10 +44,10 @@ export function PhotoPicker({
           onInput={handleSelection}
           onChange={handleSelection}
         />
-        <p className="mt-2 text-center text-xs text-[#607d94]">
-          JPG, PNG, WebP, HEIC · 최대 10장
-        </p>
-      </div>
+        <span className="mt-2 block text-xs font-medium text-[#607d94]">
+          1회 최대 10장
+        </span>
+      </label>
 
       {error && (
         <p

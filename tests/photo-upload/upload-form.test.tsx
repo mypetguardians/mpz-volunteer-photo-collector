@@ -61,7 +61,7 @@ describe("UploadForm", () => {
     );
     expect(
       screen.getByText(
-        "이름과 단체명은 사진에 출처로 사용되고, 휴대폰 뒷자리는 로그인 기능 추가할 때 사용되요.",
+        "이름과 단체명은 사진에 출처로 사용되고, 휴대폰 뒷자리는 로그인 기능 추가시 사용됩니다.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("동물 소개")).not.toBeVisible();
@@ -188,27 +188,24 @@ describe("UploadForm", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the proven native file input fully visible on mobile", () => {
+  it("shows a simple upload CTA while keeping a native file input", () => {
     render(<UploadForm />);
 
     const input = screen.getByLabelText("사진 선택");
     expect(input).toHaveAttribute("accept", "image/*");
-    expect(input).toHaveClass("block", "w-full", "cursor-pointer");
-    expect(input).toHaveClass("file:px-4", "file:py-3");
-    expect(input).not.toHaveClass(
-      "sr-only",
-      "absolute",
-      "opacity-0",
-      "opacity-[0.01]",
+    expect(input).toHaveClass("sr-only");
+    expect(input.closest("label")).toHaveClass(
+      "cursor-pointer",
+      "border-dashed",
+      "bg-[#eaf6ff]",
     );
-    expect(input.closest("label")).toBeNull();
+    expect(screen.getByText("사진을 선택해주세요")).toHaveClass(
+      "bg-[#2563eb]",
+      "text-white",
+    );
     expect(screen.queryByText("사진 추가하기")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "사진 업로드" }).querySelector("span"),
-    ).toBeNull();
-    expect(
-      screen.getByText("JPG, PNG, WebP, HEIC · 최대 10장"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("1회 최대 10장")).toBeInTheDocument();
+    expect(screen.queryByText("JPG, PNG, WebP, HEIC · 최대 10장")).toBeNull();
   });
 
   it("keeps the first ten photos when more than ten are selected", () => {
@@ -261,7 +258,7 @@ describe("UploadForm", () => {
     expect(screen.getByTestId("metadata-fields")).toHaveClass("mt-4");
     fireEvent.click(screen.getByRole("button", { name: "bomi.jpg 삭제" }));
     expect(screen.queryByText(/bomi.jpg/)).not.toBeInTheDocument();
-    expect(screen.getByText("사진을 선택해 주세요")).toBeInTheDocument();
+    expect(screen.getByText("사진을 선택해주세요")).toBeInTheDocument();
     expect(screen.getByTestId("metadata-fields")).toHaveClass("mt-6");
   });
 

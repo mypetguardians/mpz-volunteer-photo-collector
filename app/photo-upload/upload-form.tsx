@@ -395,7 +395,7 @@ export function UploadForm({
             </label>
           </div>
           <p className="-mt-2 text-xs leading-5 text-[#6f8799]">
-            이름과 단체명은 사진에 출처로 사용되고, 휴대폰 뒷자리는 로그인 기능 추가할 때 사용되요.
+            이름과 단체명은 사진에 출처로 사용되고, 휴대폰 뒷자리는 로그인 기능 추가시 사용됩니다.
           </p>
           <div>
             <button
