@@ -5,6 +5,7 @@ import { GET as submissionsGet } from "@/app/api/admin/photo-submissions/route";
 
 const adminToken = "admin-test-token";
 const photoFileId = "123e4567-e89b-42d3-a456-426614174111";
+const secondPhotoFileId = "123e4567-e89b-42d3-a456-426614174112";
 const submissionId = "123e4567-e89b-42d3-a456-426614174000";
 
 describe("photo admin API routes", () => {
@@ -70,13 +71,33 @@ describe("photo admin API routes", () => {
             watermark_status: "pending",
             watermarked_storage_path: null,
           },
+          {
+            id: secondPhotoFileId,
+            submission_id: submissionId,
+            created_at: "2026-07-11T14:00:31.000Z",
+            photo_index: 1,
+            storage_bucket: "volunteer-photos",
+            storage_path: `original/2026-07-11/${submissionId}/photo_02.jpg`,
+            original_file_name: "marong-2.jpg",
+            content_type: "image/jpeg",
+            byte_size: 5678,
+            selected_for_promotion: true,
+            watermark_status: "requested",
+            watermarked_storage_path: null,
+          },
         ]),
       )
       .mockResolvedValueOnce(
-        Response.json({
-          signedURL:
-            `/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg?token=signed`,
-        }),
+        Response.json([
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg?token=signed-1`,
+          },
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_02.jpg?token=signed-2`,
+          },
+        ]),
       );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -98,7 +119,12 @@ describe("photo admin API routes", () => {
             {
               id: photoFileId,
               signedUrl:
-                `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg?token=signed`,
+                `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg?token=signed-1`,
+            },
+            {
+              id: secondPhotoFileId,
+              signedUrl:
+                `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_02.jpg?token=signed-2`,
             },
           ],
         },
@@ -107,9 +133,17 @@ describe("photo admin API routes", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
       "/rest/v1/photo_submissions",
     );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(String(fetchMock.mock.calls[2]?.[0])).toContain(
-      "/storage/v1/object/sign/volunteer-photos/original/2026-07-11/",
+      "/storage/v1/object/sign/volunteer-photos",
     );
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+      expiresIn: 3600,
+      paths: [
+        `original/2026-07-11/${submissionId}/photo_01.jpg`,
+        `original/2026-07-11/${submissionId}/photo_02.jpg`,
+      ],
+    });
   });
 
   it("marks selected photos as requested for watermark generation", async () => {

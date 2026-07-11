@@ -123,25 +123,36 @@ function isMissingVolunteerPhoneColumn(errorText: string): boolean {
   );
 }
 
-async function createSignedUrl(
+async function createSignedUrls(
   supabase: SupabaseAdminConfig,
-  storagePath: string,
-): Promise<string> {
+  storagePaths: string[],
+): Promise<Map<string, string>> {
+  if (storagePaths.length === 0) return new Map();
+
   const response = await fetch(
-    `${supabase.url}/storage/v1/object/sign/${supabase.bucket}/${storagePath}`,
+    `${supabase.url}/storage/v1/object/sign/${supabase.bucket}`,
     {
       method: "POST",
       headers: {
         ...headers(supabase),
         "content-type": "application/json",
       },
-      body: JSON.stringify({ expiresIn: SIGNED_URL_EXPIRES_IN_SECONDS }),
+      body: JSON.stringify({
+        expiresIn: SIGNED_URL_EXPIRES_IN_SECONDS,
+        paths: storagePaths,
+      }),
     },
   );
 
-  return signedUrlFromResponse(
-    supabase,
-    await readJson<{ signedURL?: string; signedUrl?: string }>(response),
+  const results = await readJson<Array<{ signedURL?: string; signedUrl?: string }>>(
+    response,
+  );
+
+  return new Map(
+    storagePaths.map((path, index) => [
+      path,
+      signedUrlFromResponse(supabase, results[index] || {}),
+    ]),
   );
 }
 
@@ -213,31 +224,32 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
     filesBySubmission.set(file.submission_id, list);
   }
 
-  return Promise.all(
-    submissions.map(async (submission) => ({
-      id: submission.id,
-      createdAt: submission.created_at,
-      completedAt: submission.completed_at,
-      shelterName: submission.shelter_name,
-      animalName: submission.animal_name,
-      animalDescription: submission.animal_description,
-      photographerName: submission.photographer_name,
-      organizationName: submission.organization_name,
-      volunteerPhoneLast4: submission.volunteer_phone_last4 || "",
-      photoCount: submission.photo_count,
-      photos: await Promise.all(
-        (filesBySubmission.get(submission.id) || []).map(async (file) => ({
-          id: file.id,
-          photoIndex: file.photo_index,
-          signedUrl: await createSignedUrl(supabase, file.storage_path),
-          originalFileName: file.original_file_name,
-          byteSize: file.byte_size,
-          selectedForPromotion: file.selected_for_promotion,
-          watermarkStatus: file.watermark_status,
-        })),
-      ),
-    })),
+  const signedUrls = await createSignedUrls(
+    supabase,
+    files.map((file) => file.storage_path),
   );
+
+  return submissions.map((submission) => ({
+    id: submission.id,
+    createdAt: submission.created_at,
+    completedAt: submission.completed_at,
+    shelterName: submission.shelter_name,
+    animalName: submission.animal_name,
+    animalDescription: submission.animal_description,
+    photographerName: submission.photographer_name,
+    organizationName: submission.organization_name,
+    volunteerPhoneLast4: submission.volunteer_phone_last4 || "",
+    photoCount: submission.photo_count,
+    photos: (filesBySubmission.get(submission.id) || []).map((file) => ({
+      id: file.id,
+      photoIndex: file.photo_index,
+      signedUrl: signedUrls.get(file.storage_path) || "",
+      originalFileName: file.original_file_name,
+      byteSize: file.byte_size,
+      selectedForPromotion: file.selected_for_promotion,
+      watermarkStatus: file.watermark_status,
+    })),
+  }));
 }
 
 export async function setPhotoSelection({
