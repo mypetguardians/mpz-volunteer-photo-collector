@@ -19,7 +19,7 @@ function phaseCopy(phase: UploadProgress["phase"]): string {
     case "transferring":
       return "사진을 안전하게 전송하고 있어요. 화면을 닫지 말아 주세요.";
     case "saving":
-      return "전송이 끝났어요. Google Drive에 저장하고 있어요.";
+      return "전송이 끝났어요. 서버에 안전하게 저장하고 있어요.";
     case "completing":
       return "사진 확인과 업로드 기록을 마무리하고 있어요.";
   }
@@ -35,7 +35,7 @@ function phaseLabel(
     case "transferring":
       return "파일 전송 중";
     case "saving":
-      return "Google Drive 저장 중";
+      return "사진 저장 중";
     case "completing":
       return "업로드 기록 저장 중";
   }

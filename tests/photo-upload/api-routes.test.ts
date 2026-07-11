@@ -3,13 +3,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as completePost } from "@/app/api/photo-upload/complete/route";
 import { POST as startPost } from "@/app/api/photo-upload/start/route";
 import { POST as uploadPost } from "@/app/api/photo-upload/upload/route";
+import { signUploadSession } from "@/lib/photo-upload/upload-session";
 
 const submissionId = "123e4567-e89b-42d3-a456-426614174000";
+const uploadSession = signUploadSession(
+  {
+    submissionId,
+    photoCount: 1,
+    originalPrefix: `original/2026-07-11/${submissionId}`,
+    expiresAt: Date.now() + 60_000,
+  },
+  "server-only-secret",
+);
 
 describe("photo upload API routes", () => {
   beforeEach(() => {
-    process.env.GOOGLE_APPS_SCRIPT_URL = "https://example.test/exec";
-    process.env.GOOGLE_APPS_SCRIPT_SECRET = "server-only-secret";
+    process.env.SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_ANON_KEY = "supabase-anon-key";
+    process.env.SUPABASE_UPLOAD_SESSION_SECRET = "server-only-secret";
+    process.env.SUPABASE_STORAGE_BUCKET = "volunteer-photos";
   });
 
   afterEach(() => {
@@ -24,9 +36,11 @@ describe("photo upload API routes", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           submissionId,
-          uploadSession: "s".repeat(20),
+          uploadSession,
           photoIndex: 0,
           variant: "original",
+          fileName: "bomi.jpg",
+          contentType: "image/jpeg",
           base64: "a".repeat(4_400_001),
         }),
       }),
@@ -45,9 +59,11 @@ describe("photo upload API routes", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           submissionId,
-          uploadSession: "s".repeat(20),
+          uploadSession,
           photoIndex: 0,
           variant: "watermarked",
+          fileName: "bomi.jpg",
+          contentType: "image/jpeg",
           base64: "YWJj",
         }),
       }),
@@ -57,7 +73,7 @@ describe("photo upload API routes", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not expose the Apps Script secret when upstream fails", async () => {
+  it("does not expose Supabase credentials when upstream fails", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("upstream failure", { status: 500 })),
@@ -69,32 +85,28 @@ describe("photo upload API routes", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           submissionId,
-          uploadSession: "s".repeat(20),
+          uploadSession,
           photoIndex: 0,
           variant: "original",
+          fileName: "bomi.jpg",
+          contentType: "image/jpeg",
           base64: "YWJj",
         }),
       }),
     );
 
-    expect(await response.text()).not.toContain("server-only-secret");
+    const body = await response.text();
+    expect(body).not.toContain("supabase-anon-key");
+    expect(body).not.toContain("server-only-secret");
   });
 
   it("adds a one-way request fingerprint when starting a submission", async () => {
     const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body));
-      expect(request.secret).toBe("server-only-secret");
-      expect(request.payload.requestFingerprint).toMatch(/^[0-9a-f]{64}$/);
-      expect(request.payload.requestFingerprint).not.toContain("203.0.113.10");
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          uploadSession: "s".repeat(20),
-          folderUrl: "https://drive.google.com/example",
-          startedAt: new Date().toISOString(),
-        }),
-        { status: 200 },
-      );
+      expect(request.request_fingerprint).toMatch(/^[0-9a-f]{64}$/);
+      expect(request.request_fingerprint).not.toContain("203.0.113.10");
+      expect(request.volunteer_user_id).toBeUndefined();
+      return new Response(null, { status: 201 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -121,7 +133,51 @@ describe("photo upload API routes", () => {
     );
 
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      storagePrefix: expect.stringContaining(submissionId),
+    });
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("uploads the original image to Supabase Storage and records the file row", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await uploadPost(
+      new Request("http://localhost/api/photo-upload/upload", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          submissionId,
+          uploadSession,
+          photoIndex: 0,
+          variant: "original",
+          fileName: "bomi.jpg",
+          contentType: "image/jpeg",
+          base64: "YWJj",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      `/storage/v1/object/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg`,
+    );
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({
+      "x-upsert": "true",
+    });
+    const record = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(record).toMatchObject({
+      submission_id: submissionId,
+      photo_index: 0,
+      variant: "original",
+      original_file_name: "bomi.jpg",
+      byte_size: 3,
+    });
   });
 
   it("validates completion requests before proxying", async () => {

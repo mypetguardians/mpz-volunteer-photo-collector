@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { callAppsScript } from "@/lib/photo-upload/apps-script-client";
+import { completeSubmission } from "@/lib/photo-upload/supabase-service";
+import { verifyUploadSession } from "@/lib/photo-upload/upload-session";
 
 const completeSchema = z.object({
   submissionId: z.uuid(),
@@ -11,12 +12,17 @@ const completeSchema = z.object({
 export async function POST(request: Request) {
   try {
     const input = completeSchema.parse(await request.json());
-    const result = await callAppsScript<{ ok: true }>(
-      "completeSubmission",
-      input,
-    );
+    const secret = process.env.SUPABASE_UPLOAD_SESSION_SECRET;
+    if (!secret) {
+      throw new Error("Supabase upload session secret is not configured.");
+    }
+    const session = verifyUploadSession(input.uploadSession, secret);
+    if (session.submissionId !== input.submissionId) {
+      throw new Error("Upload session mismatch.");
+    }
+    await completeSubmission(input.submissionId, session.photoCount);
 
-    return NextResponse.json(result);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof z.ZodError || error instanceof SyntaxError) {
       return NextResponse.json(

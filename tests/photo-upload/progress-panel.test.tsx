@@ -40,7 +40,7 @@ describe("ProgressPanel", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("separates Google Drive saving from browser transfer", () => {
+  it("separates server saving from browser transfer", () => {
     render(
       <ProgressPanel
         phase="saving"
@@ -51,11 +51,11 @@ describe("ProgressPanel", () => {
     );
 
     expect(
-      screen.getByText("Google Drive 저장 중 · 3/3장"),
+      screen.getByText("사진 저장 중 · 3/3장"),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "전송이 끝났어요. Google Drive에 저장하고 있어요.",
+        "전송이 끝났어요. 서버에 안전하게 저장하고 있어요.",
       ),
     ).toBeInTheDocument();
   });

@@ -16,7 +16,7 @@ export type UploadVariant = "original";
 export type StartResponse = {
   ok: true;
   uploadSession: string;
-  folderUrl: string;
+  storagePrefix: string;
   startedAt: string;
 };
 
@@ -25,6 +25,8 @@ export type UploadImageRequest = {
   uploadSession: string;
   photoIndex: number;
   variant: UploadVariant;
+  fileName: string;
+  contentType: string;
   base64: string;
 };
 

@@ -19,7 +19,7 @@ const metadata = {
 } as const;
 
 describe("uploadSubmission", () => {
-  it("reports processing, byte transfer, Drive saving, and completion progress", async () => {
+  it("reports processing, byte transfer, server saving, and completion progress", async () => {
     const progress: UploadProgress[] = [];
 
     await uploadSubmission({

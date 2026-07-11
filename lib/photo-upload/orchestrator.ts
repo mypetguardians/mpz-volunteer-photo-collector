@@ -17,6 +17,8 @@ type UploadOperation = {
   photoIndex: number;
   variant: UploadVariant;
   blob: Blob;
+  fileName: string;
+  contentType: string;
   onByteProgress?: (progress: ByteProgress) => void;
 };
 
@@ -205,6 +207,8 @@ export async function uploadSubmission(
           photoIndex,
           variant: "original",
           blob: original,
+          fileName: file.name,
+          contentType: original.type || "image/jpeg",
           onByteProgress: ({ loaded, total }) => {
             const fraction =
               total > 0 ? Math.min(1, loaded / total) : 0;

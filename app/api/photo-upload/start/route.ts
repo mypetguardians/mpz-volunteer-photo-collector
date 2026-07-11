@@ -3,11 +3,12 @@ import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import {
-  AppsScriptError,
-  callAppsScript,
-} from "@/lib/photo-upload/apps-script-client";
 import type { StartResponse } from "@/lib/photo-upload/contracts";
+import {
+  createSubmission,
+  originalPrefixFor,
+} from "@/lib/photo-upload/supabase-service";
+import { signUploadSession } from "@/lib/photo-upload/upload-session";
 import { validateMetadata } from "@/lib/photo-upload/validation";
 
 function clientFingerprint(request: Request, secret: string): string {
@@ -22,14 +23,30 @@ function clientFingerprint(request: Request, secret: string): string {
 export async function POST(request: Request) {
   try {
     const metadata = validateMetadata(await request.json());
-    const secret = process.env.GOOGLE_APPS_SCRIPT_SECRET;
+    const secret = process.env.SUPABASE_UPLOAD_SESSION_SECRET;
     if (!secret) {
-      throw new AppsScriptError("Google upload service is not configured.");
+      throw new Error("Supabase upload session secret is not configured.");
     }
-    const result = await callAppsScript<StartResponse>("startSubmission", {
-      ...metadata,
+    const storagePrefix = originalPrefixFor(metadata.submissionId);
+    await createSubmission({
+      metadata,
       requestFingerprint: clientFingerprint(request, secret),
     });
+
+    const result: StartResponse = {
+      ok: true,
+      uploadSession: signUploadSession(
+        {
+          submissionId: metadata.submissionId,
+          photoCount: metadata.photoCount,
+          originalPrefix: storagePrefix,
+          expiresAt: Date.now() + 60 * 60 * 1000,
+        },
+        secret,
+      ),
+      storagePrefix,
+      startedAt: new Date().toISOString(),
+    };
 
     return NextResponse.json(result);
   } catch (error) {
