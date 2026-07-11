@@ -49,6 +49,7 @@ describe("UploadForm", () => {
     expect(screen.getByLabelText("동물 이름")).toBeRequired();
     expect(screen.getByLabelText("촬영자 이름")).toBeRequired();
     expect(screen.getByLabelText("봉사단체명")).not.toBeRequired();
+    expect(screen.getByLabelText("휴대폰 뒷자리 4자리")).toBeRequired();
     expect(screen.getByRole("group", { name: "촬영자 정보" })).toContainElement(
       screen.getByLabelText("촬영자 이름"),
     );
@@ -60,7 +61,7 @@ describe("UploadForm", () => {
     );
     expect(
       screen.getByText(
-        "이름과 단체명은 사진 우측 하단에 표시되고, 휴대폰 뒷자리는 나중에 봉사자 기록을 연결할 때만 사용돼요.",
+        "이름과 단체명은 사진에 출처로 사용되고, 휴대폰 뒷자리는 로그인 기능 추가할 때 사용되요.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("동물 소개")).not.toBeVisible();

@@ -46,7 +46,7 @@ const metadataSchema: z.ZodType<SubmissionMetadata> = z.object({
   volunteerPhoneLast4: z
     .string({ error: "휴대폰 번호 뒷자리를 확인해 주세요." })
     .trim()
-    .regex(/^$|^\d{4}$/, {
+    .regex(/^\d{4}$/, {
       error: "휴대폰 번호 뒷자리는 숫자 4자리로 입력해 주세요.",
     }),
   directPhotoConsent: z.literal(true, {

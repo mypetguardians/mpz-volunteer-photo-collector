@@ -367,7 +367,7 @@ export function UploadForm({
             </label>
             <label className="col-span-2 block min-w-0 text-sm font-bold sm:col-span-1">
               휴대폰 뒷자리{" "}
-              <span className="font-normal text-[#8298aa]">(선택)</span>
+              <span className="text-[#2563eb]">*</span>
               <input
                 className={`${inputClass} px-3`}
                 name="volunteerPhoneLast4"
@@ -389,12 +389,13 @@ export function UploadForm({
                 inputMode="numeric"
                 pattern="[0-9]{4}"
                 maxLength={4}
+                required
                 disabled={busy}
               />
             </label>
           </div>
           <p className="-mt-2 text-xs leading-5 text-[#6f8799]">
-            이름과 단체명은 사진 우측 하단에 표시되고, 휴대폰 뒷자리는 나중에 봉사자 기록을 연결할 때만 사용돼요.
+            이름과 단체명은 사진에 출처로 사용되고, 휴대폰 뒷자리는 로그인 기능 추가할 때 사용되요.
           </p>
           <div>
             <button

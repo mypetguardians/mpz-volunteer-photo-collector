@@ -13,7 +13,7 @@ const validMetadata = {
   animalDescription: "",
   photographerName: "김봉사",
   organizationName: "",
-  volunteerPhoneLast4: "",
+  volunteerPhoneLast4: "1234",
   directPhotoConsent: true,
   promotionConsent: true,
   honeypot: "",
@@ -43,14 +43,13 @@ describe("validateMetadata", () => {
     });
   });
 
-  it("accepts an empty optional phone suffix and rejects non-four-digit values", () => {
-    expect(
+  it("rejects empty or non-four-digit phone suffix values", () => {
+    expect(() =>
       validateMetadata({
         ...validMetadata,
         volunteerPhoneLast4: "",
-      }).volunteerPhoneLast4,
-    ).toBe("");
-
+      }),
+    ).toThrow("휴대폰 번호 뒷자리는 숫자 4자리로 입력해 주세요.");
     expect(() =>
       validateMetadata({
         ...validMetadata,
