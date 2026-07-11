@@ -108,6 +108,8 @@ async function renderLoadedAdmin() {
   sessionStorage.setItem("mpz-admin-token", token);
   setupFetch();
   render(<PhotoAdminClient />);
+  await screen.findByRole("heading", { name: "초코" });
+  fireEvent.click(screen.getByRole("button", { name: "전체보기" }));
   await screen.findByRole("heading", { name: "마롱" });
 }
 
@@ -120,6 +122,38 @@ describe("PhotoAdminClient", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     sessionStorage.clear();
+  });
+
+  it("shows pending submissions first and can switch processing status", async () => {
+    sessionStorage.setItem("mpz-admin-token", token);
+    setupFetch();
+    render(<PhotoAdminClient />);
+
+    await screen.findByRole("heading", { name: "초코" });
+    expect(
+      screen.queryByRole("heading", { name: "마롱" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "콩이" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "처리완료" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "마롱" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "콩이" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "초코" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "전체보기" }));
+
+    expect(
+      screen.getByRole("heading", { name: "초코" }),
+    ).toBeInTheDocument();
   });
 
   it("groups submissions by upload date and shelter", async () => {
@@ -225,6 +259,8 @@ describe("PhotoAdminClient", () => {
     const fetchMock = setupFetch();
     sessionStorage.setItem("mpz-admin-token", token);
     render(<PhotoAdminClient />);
+    await screen.findByRole("heading", { name: "초코" });
+    fireEvent.click(screen.getByRole("button", { name: "전체보기" }));
     await screen.findByRole("heading", { name: "마롱" });
 
     fireEvent.click(screen.getByRole("button", { name: "marong-1.jpg 크게 보기" }));

@@ -59,7 +59,17 @@ type AdminFilters = {
   photographerName: string;
 };
 
+type ReviewStatusFilter = "all" | "completed" | "pending";
+
 const TOKEN_KEY = "mpz-admin-token";
+const reviewStatusOptions: Array<{
+  value: ReviewStatusFilter;
+  label: string;
+}> = [
+  { value: "all", label: "전체보기" },
+  { value: "completed", label: "처리완료" },
+  { value: "pending", label: "미처리" },
+];
 
 function formatDate(value: string | null): string {
   if (!value) return "-";
@@ -124,6 +134,15 @@ function uniqueValues(
   ).sort((a, b) => a.localeCompare(b, "ko"));
 }
 
+function isSubmissionProcessed(submission: AdminSubmission): boolean {
+  return submission.photos.some(
+    (photo) =>
+      photo.selectedForPromotion ||
+      photo.watermarkStatus === "requested" ||
+      photo.watermarkStatus === "completed",
+  );
+}
+
 async function readJson<T>(
   url: string,
   token: string,
@@ -161,6 +180,8 @@ export function PhotoAdminClient() {
     animalName: "",
     photographerName: "",
   });
+  const [reviewStatusFilter, setReviewStatusFilter] =
+    useState<ReviewStatusFilter>("pending");
   const [viewer, setViewer] = useState<PhotoViewerState | null>(null);
 
   const selectedCount = useMemo(
@@ -172,6 +193,10 @@ export function PhotoAdminClient() {
             .length,
         0,
       ),
+    [submissions],
+  );
+  const processedSubmissionCount = useMemo(
+    () => submissions.filter(isSubmissionProcessed).length,
     [submissions],
   );
   const shelterOptions = useMemo(
@@ -215,15 +240,25 @@ export function PhotoAdminClient() {
   const visibleSubmissions = useMemo(
     () =>
       submissions.filter(
-        (submission) =>
-          (!filters.shelterName ||
-            submission.shelterName === filters.shelterName) &&
-          (!filters.animalName ||
-            submission.animalName === filters.animalName) &&
-          (!filters.photographerName ||
-            submission.photographerName === filters.photographerName),
+        (submission) => {
+          const processed = isSubmissionProcessed(submission);
+          const matchesReviewStatus =
+            reviewStatusFilter === "all" ||
+            (reviewStatusFilter === "completed" && processed) ||
+            (reviewStatusFilter === "pending" && !processed);
+
+          return (
+            matchesReviewStatus &&
+            (!filters.shelterName ||
+              submission.shelterName === filters.shelterName) &&
+            (!filters.animalName ||
+              submission.animalName === filters.animalName) &&
+            (!filters.photographerName ||
+              submission.photographerName === filters.photographerName)
+          );
+        },
       ),
-    [filters, submissions],
+    [filters, reviewStatusFilter, submissions],
   );
   const groupedSubmissions = useMemo(
     () => groupSubmissions(visibleSubmissions),
@@ -411,6 +446,7 @@ export function PhotoAdminClient() {
                 animalName: "",
                 photographerName: "",
               });
+              setReviewStatusFilter("pending");
               setViewer(null);
             }}
             className="rounded-xl bg-[#eaf3fb] px-4 py-2 text-sm font-bold text-[#39566d]"
@@ -421,72 +457,108 @@ export function PhotoAdminClient() {
       </div>
 
       {submissions.length > 0 && (
-        <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)] sm:grid-cols-3">
-          <label className="block text-sm font-bold text-[#39566d]">
-            보호센터
-            <select
-              aria-label="보호센터 필터"
-              value={filters.shelterName}
-              onChange={(event) =>
-                setFilters({
-                  shelterName: event.target.value,
-                  animalName: "",
-                  photographerName: "",
-                })
-              }
-              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)]">
+          <div>
+            <p className="mb-2 text-sm font-bold text-[#39566d]">
+              처리 상태
+              <span className="ml-2 text-xs font-semibold text-[#8298aa]">
+                처리완료 {processedSubmissionCount}건 · 미처리{" "}
+                {submissions.length - processedSubmissionCount}건
+              </span>
+            </p>
+            <div
+              role="group"
+              aria-label="처리 상태 필터"
+              className="grid grid-cols-3 gap-2"
             >
-              <option value="">전체 보호센터</option>
-              {shelterOptions.map((shelterName) => (
-                <option key={shelterName} value={shelterName}>
-                  {shelterName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-bold text-[#39566d]">
-            동물
-            <select
-              aria-label="동물 필터"
-              value={filters.animalName}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  animalName: event.target.value,
-                  photographerName: "",
-                }))
-              }
-              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
-            >
-              <option value="">전체 동물</option>
-              {animalOptions.map((animalName) => (
-                <option key={animalName} value={animalName}>
-                  {animalName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-bold text-[#39566d]">
-            촬영자
-            <select
-              aria-label="촬영자 필터"
-              value={filters.photographerName}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  photographerName: event.target.value,
-                }))
-              }
-              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
-            >
-              <option value="">전체 촬영자</option>
-              {photographerOptions.map((photographerName) => (
-                <option key={photographerName} value={photographerName}>
-                  {photographerName}
-                </option>
-              ))}
-            </select>
-          </label>
+              {reviewStatusOptions.map((option) => {
+                const active = reviewStatusFilter === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setReviewStatusFilter(option.value)}
+                    className={`min-h-11 rounded-xl px-3 text-sm font-extrabold transition ${
+                      active
+                        ? "bg-[#2563eb] text-white shadow-lg shadow-[#2563eb]/15"
+                        : "bg-[#eaf3fb] text-[#39566d]"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block text-sm font-bold text-[#39566d]">
+              보호센터
+              <select
+                aria-label="보호센터 필터"
+                value={filters.shelterName}
+                onChange={(event) =>
+                  setFilters({
+                    shelterName: event.target.value,
+                    animalName: "",
+                    photographerName: "",
+                  })
+                }
+                className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+              >
+                <option value="">전체 보호센터</option>
+                {shelterOptions.map((shelterName) => (
+                  <option key={shelterName} value={shelterName}>
+                    {shelterName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-bold text-[#39566d]">
+              동물
+              <select
+                aria-label="동물 필터"
+                value={filters.animalName}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    animalName: event.target.value,
+                    photographerName: "",
+                  }))
+                }
+                className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+              >
+                <option value="">전체 동물</option>
+                {animalOptions.map((animalName) => (
+                  <option key={animalName} value={animalName}>
+                    {animalName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-bold text-[#39566d]">
+              촬영자
+              <select
+                aria-label="촬영자 필터"
+                value={filters.photographerName}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    photographerName: event.target.value,
+                  }))
+                }
+                className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] bg-white px-3 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+              >
+                <option value="">전체 촬영자</option>
+                {photographerOptions.map((photographerName) => (
+                  <option key={photographerName} value={photographerName}>
+                    {photographerName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
       )}
 
