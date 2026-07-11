@@ -38,6 +38,21 @@ type ListResponse = {
   submissions?: AdminSubmission[];
 };
 
+type PhotoViewerState = {
+  submissionId: string;
+  photoId: string;
+};
+
+type ShelterGroup = {
+  shelterName: string;
+  submissions: AdminSubmission[];
+};
+
+type DateGroup = {
+  dateLabel: string;
+  shelters: ShelterGroup[];
+};
+
 const TOKEN_KEY = "mpz-admin-token";
 
 function formatDate(value: string | null): string {
@@ -48,9 +63,58 @@ function formatDate(value: string | null): string {
   }).format(new Date(value));
 }
 
+function formatDateHeading(value: string | null): string {
+  if (!value) return "날짜 없음";
+  return new Intl.DateTimeFormat("ko-KR", {
+    dateStyle: "long",
+  }).format(new Date(value));
+}
+
 function formatBytes(value: number): string {
   if (value < 1024 * 1024) return `${Math.round(value / 1024)}KB`;
   return `${(value / 1024 / 1024).toFixed(1)}MB`;
+}
+
+function searchableText(submission: AdminSubmission): string {
+  return [
+    submission.shelterName,
+    submission.animalName,
+    submission.photographerName,
+    submission.organizationName,
+    submission.volunteerPhoneLast4,
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+function groupSubmissions(submissions: AdminSubmission[]): DateGroup[] {
+  const dateGroups: DateGroup[] = [];
+
+  for (const submission of submissions) {
+    const dateLabel = formatDateHeading(
+      submission.completedAt || submission.createdAt,
+    );
+    let dateGroup = dateGroups.find((group) => group.dateLabel === dateLabel);
+    if (!dateGroup) {
+      dateGroup = { dateLabel, shelters: [] };
+      dateGroups.push(dateGroup);
+    }
+
+    let shelterGroup = dateGroup.shelters.find(
+      (group) => group.shelterName === submission.shelterName,
+    );
+    if (!shelterGroup) {
+      shelterGroup = {
+        shelterName: submission.shelterName,
+        submissions: [],
+      };
+      dateGroup.shelters.push(shelterGroup);
+    }
+
+    shelterGroup.submissions.push(submission);
+  }
+
+  return dateGroups;
 }
 
 async function readJson<T>(
@@ -85,6 +149,9 @@ export function PhotoAdminClient() {
   const [loading, setLoading] = useState(false);
   const [savingPhotoId, setSavingPhotoId] = useState("");
   const [error, setError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [viewer, setViewer] = useState<PhotoViewerState | null>(null);
 
   const selectedCount = useMemo(
     () =>
@@ -97,6 +164,47 @@ export function PhotoAdminClient() {
       ),
     [submissions],
   );
+  const visibleSubmissions = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    return submissions
+      .filter((submission) =>
+        normalizedQuery
+          ? searchableText(submission).includes(normalizedQuery)
+          : true,
+      )
+      .filter((submission) =>
+        selectedOnly
+          ? submission.photos.some((photo) => photo.selectedForPromotion)
+          : true,
+      )
+      .map((submission) => ({
+        ...submission,
+        photos: selectedOnly
+          ? submission.photos.filter((photo) => photo.selectedForPromotion)
+          : submission.photos,
+      }))
+      .filter((submission) => submission.photos.length > 0);
+  }, [searchQuery, selectedOnly, submissions]);
+  const groupedSubmissions = useMemo(
+    () => groupSubmissions(visibleSubmissions),
+    [visibleSubmissions],
+  );
+  const flatVisiblePhotos = useMemo(
+    () =>
+      visibleSubmissions.flatMap((submission) =>
+        submission.photos.map((photo) => ({ submission, photo })),
+      ),
+    [visibleSubmissions],
+  );
+  const activePhotoIndex = useMemo(() => {
+    if (!viewer) return -1;
+    return flatVisiblePhotos.findIndex(
+      ({ submission, photo }) =>
+        submission.id === viewer.submissionId && photo.id === viewer.photoId,
+    );
+  }, [flatVisiblePhotos, viewer]);
+  const activePhoto =
+    activePhotoIndex >= 0 ? flatVisiblePhotos[activePhotoIndex] : null;
 
   useEffect(() => {
     const savedToken = sessionStorage.getItem(TOKEN_KEY) || "";
@@ -205,7 +313,7 @@ export function PhotoAdminClient() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)]">
         <div>
           <p className="text-sm font-bold text-[#647b8f]">
-            제출 {submissions.length}건 · 채택 사진 {selectedCount}장
+            제출 {submissions.length}건 · 표시 {visibleSubmissions.length}건 · 채택 사진 {selectedCount}장
           </p>
           <p className="mt-1 text-xs text-[#8298aa]">
             채택한 사진은 이후 워터마크 생성 대상이 됩니다.
@@ -227,6 +335,9 @@ export function PhotoAdminClient() {
               setToken("");
               setTokenInput("");
               setSubmissions([]);
+              setSearchQuery("");
+              setSelectedOnly(false);
+              setViewer(null);
             }}
             className="rounded-xl bg-[#eaf3fb] px-4 py-2 text-sm font-bold text-[#39566d]"
           >
@@ -234,6 +345,33 @@ export function PhotoAdminClient() {
           </button>
         </div>
       </div>
+
+      {submissions.length > 0 && (
+        <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-[0_12px_36px_rgba(37,99,235,0.08)] sm:grid-cols-[1fr_auto] sm:items-end">
+          <label className="block text-sm font-bold text-[#39566d]">
+            검색
+            <input
+              aria-label="관리자 사진 검색"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              className="mt-2 h-11 w-full rounded-xl border border-[#cbddeb] px-4 text-sm outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+              placeholder="보호센터, 동물, 촬영자, 휴대폰 뒷자리"
+            />
+          </label>
+          <button
+            type="button"
+            aria-pressed={selectedOnly}
+            onClick={() => setSelectedOnly((value) => !value)}
+            className={`min-h-11 rounded-xl px-4 text-sm font-extrabold transition ${
+              selectedOnly
+                ? "bg-[#2563eb] text-white"
+                : "bg-[#eaf3fb] text-[#2563eb]"
+            }`}
+          >
+            {selectedOnly ? "전체 사진 보기" : "채택된 사진만 보기"}
+          </button>
+        </div>
+      )}
 
       {error && (
         <p className="rounded-2xl bg-[#fff4ef] p-4 text-sm font-bold text-[#a33d28]">
@@ -247,83 +385,239 @@ export function PhotoAdminClient() {
         </p>
       )}
 
-      {submissions.map((submission) => (
-        <article
-          key={submission.id}
-          className="rounded-[1.75rem] bg-white p-4 shadow-[0_18px_50px_rgba(37,99,235,0.1)] sm:p-6"
-        >
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-xs font-bold text-[#2563eb]">
-                {formatDate(submission.completedAt || submission.createdAt)}
-              </p>
-              <h2 className="mt-1 text-xl font-extrabold tracking-[-0.03em]">
-                {submission.animalName}
-              </h2>
-              <p className="mt-1 text-sm text-[#647b8f]">
-                {submission.shelterName} · {submission.photographerName}
-                {submission.organizationName
-                  ? ` / ${submission.organizationName}`
-                  : ""}
-                {submission.volunteerPhoneLast4
-                  ? ` · 휴대폰 ${submission.volunteerPhoneLast4}`
-                  : ""}
-              </p>
-            </div>
-            <span className="w-fit rounded-full bg-[#eaf3fb] px-3 py-1 text-xs font-extrabold text-[#2563eb]">
-              사진 {submission.photos.length}장
-            </span>
-          </div>
+      {!loading &&
+        submissions.length > 0 &&
+        visibleSubmissions.length === 0 &&
+        !error && (
+          <p className="rounded-2xl bg-white p-5 text-sm text-[#647b8f]">
+            조건에 맞는 사진이 없습니다.
+          </p>
+        )}
 
-          {submission.animalDescription && (
-            <p className="mb-4 rounded-2xl bg-[#f5faff] p-3 text-sm leading-6 text-[#39566d]">
-              {submission.animalDescription}
-            </p>
-          )}
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {submission.photos.map((photo) => (
-              <div
-                key={photo.id}
-                className="overflow-hidden rounded-2xl border border-[#d8e8f4] bg-[#f8fbff]"
-              >
-                {/* Signed Supabase URLs are short-lived external URLs, so a plain image keeps this preview path configuration-free. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.signedUrl}
-                  alt={`${submission.animalName} ${photo.photoIndex + 1}번째 사진`}
-                  className="aspect-square w-full object-cover"
-                />
-                <div className="space-y-2 p-3">
-                  <p className="truncate text-xs font-bold text-[#39566d]">
-                    {photo.originalFileName}
-                  </p>
-                  <p className="text-[11px] text-[#8298aa]">
-                    {formatBytes(photo.byteSize)} · {photo.watermarkStatus}
-                  </p>
-                  <button
-                    type="button"
-                    disabled={savingPhotoId === photo.id}
-                    onClick={() =>
-                      void togglePhoto(
-                        photo.id,
-                        !photo.selectedForPromotion,
-                      )
-                    }
-                    className={`min-h-10 w-full rounded-xl px-3 text-sm font-extrabold transition disabled:opacity-60 ${
-                      photo.selectedForPromotion
-                        ? "bg-[#2563eb] text-white"
-                        : "bg-white text-[#2563eb] ring-1 ring-[#cbddeb]"
-                    }`}
-                  >
-                    {photo.selectedForPromotion ? "채택됨" : "채택하기"}
-                  </button>
-                </div>
+      {groupedSubmissions.map((dateGroup) => (
+        <section key={dateGroup.dateLabel} className="space-y-3">
+          <h2 className="px-1 text-lg font-extrabold tracking-[-0.03em] text-[#18324a]">
+            {dateGroup.dateLabel}
+          </h2>
+          {dateGroup.shelters.map((shelterGroup) => (
+            <section
+              key={`${dateGroup.dateLabel}-${shelterGroup.shelterName}`}
+              className="space-y-3 rounded-[1.75rem] bg-white p-4 shadow-[0_18px_50px_rgba(37,99,235,0.1)] sm:p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e3eef7] pb-3">
+                <h3 className="text-base font-extrabold text-[#2563eb]">
+                  {shelterGroup.shelterName}
+                </h3>
+                <span className="rounded-full bg-[#eaf3fb] px-3 py-1 text-xs font-extrabold text-[#2563eb]">
+                  {shelterGroup.submissions.length}건
+                </span>
               </div>
-            ))}
-          </div>
-        </article>
+
+              {shelterGroup.submissions.map((submission) => (
+                <article
+                  key={submission.id}
+                  className="rounded-2xl border border-[#d8e8f4] bg-[#f8fbff] p-3 sm:p-4"
+                >
+                  <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-[#2563eb]">
+                        {formatDate(
+                          submission.completedAt || submission.createdAt,
+                        )}
+                      </p>
+                      <h4 className="mt-1 text-xl font-extrabold tracking-[-0.03em]">
+                        {submission.animalName}
+                      </h4>
+                      <p className="mt-1 text-sm text-[#647b8f]">
+                        {submission.photographerName}
+                        {submission.organizationName
+                          ? ` / ${submission.organizationName}`
+                          : ""}
+                        {submission.volunteerPhoneLast4
+                          ? ` · 휴대폰 ${submission.volunteerPhoneLast4}`
+                          : ""}
+                      </p>
+                    </div>
+                    <span className="w-fit rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#2563eb] ring-1 ring-[#cbddeb]">
+                      사진 {submission.photos.length}장
+                    </span>
+                  </div>
+
+                  {submission.animalDescription && (
+                    <p className="mb-4 rounded-2xl bg-white p-3 text-sm leading-6 text-[#39566d]">
+                      {submission.animalDescription}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                    {submission.photos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className="overflow-hidden rounded-2xl border border-[#d8e8f4] bg-white"
+                      >
+                        <button
+                          type="button"
+                          aria-label={`${photo.originalFileName} 크게 보기`}
+                          onClick={() =>
+                            setViewer({
+                              submissionId: submission.id,
+                              photoId: photo.id,
+                            })
+                          }
+                          className="block w-full overflow-hidden text-left"
+                        >
+                          {/* Signed Supabase URLs are short-lived external URLs, so a plain image keeps this preview path configuration-free. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={photo.signedUrl}
+                            alt={`${submission.animalName} ${photo.photoIndex + 1}번째 사진`}
+                            className="aspect-square w-full object-cover transition hover:scale-[1.02]"
+                          />
+                        </button>
+                        <div className="space-y-2 p-3">
+                          <p className="truncate text-xs font-bold text-[#39566d]">
+                            {photo.originalFileName}
+                          </p>
+                          <p className="text-[11px] text-[#8298aa]">
+                            {formatBytes(photo.byteSize)} ·{" "}
+                            {photo.watermarkStatus}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={savingPhotoId === photo.id}
+                            onClick={() =>
+                              void togglePhoto(
+                                photo.id,
+                                !photo.selectedForPromotion,
+                              )
+                            }
+                            className={`min-h-10 w-full rounded-xl px-3 text-sm font-extrabold transition disabled:opacity-60 ${
+                              photo.selectedForPromotion
+                                ? "bg-[#2563eb] text-white"
+                                : "bg-white text-[#2563eb] ring-1 ring-[#cbddeb]"
+                            }`}
+                          >
+                            {photo.selectedForPromotion
+                              ? "채택됨"
+                              : "채택하기"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </section>
+          ))}
+        </section>
       ))}
+
+      {activePhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="사진 크게 보기"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#061421]/85 p-3"
+        >
+          <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-[1.5rem] bg-white shadow-2xl">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#d8e8f4] p-4">
+              <div>
+                <p className="text-xs font-bold text-[#2563eb]">
+                  {activePhoto.submission.shelterName}
+                </p>
+                <h2 className="mt-1 text-xl font-extrabold tracking-[-0.03em] text-[#18324a]">
+                  {activePhoto.submission.animalName} ·{" "}
+                  {activePhoto.photo.originalFileName}
+                </h2>
+                <p className="mt-1 text-xs text-[#647b8f]">
+                  {activePhoto.submission.photographerName}
+                  {activePhoto.submission.organizationName
+                    ? ` / ${activePhoto.submission.organizationName}`
+                    : ""}{" "}
+                  · {activePhotoIndex + 1} / {flatVisiblePhotos.length}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewer(null)}
+                className="rounded-full bg-[#eaf3fb] px-4 py-2 text-sm font-extrabold text-[#39566d]"
+              >
+                닫기
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 bg-[#061421] p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activePhoto.photo.signedUrl}
+                alt={`${activePhoto.submission.animalName} ${activePhoto.photo.photoIndex + 1}번째 사진 크게 보기`}
+                className="mx-auto max-h-[68vh] w-full object-contain"
+              />
+            </div>
+
+            <div className="grid gap-2 border-t border-[#d8e8f4] p-3 sm:grid-cols-[auto_auto_1fr_auto_auto] sm:items-center">
+              <button
+                type="button"
+                aria-label="이전 사진"
+                disabled={activePhotoIndex <= 0}
+                onClick={() => {
+                  const previous = flatVisiblePhotos[activePhotoIndex - 1];
+                  if (!previous) return;
+                  setViewer({
+                    submissionId: previous.submission.id,
+                    photoId: previous.photo.id,
+                  });
+                }}
+                className="min-h-11 rounded-xl bg-[#eaf3fb] px-4 text-sm font-extrabold text-[#2563eb] disabled:opacity-40"
+              >
+                이전
+              </button>
+              <button
+                type="button"
+                aria-label="다음 사진"
+                disabled={activePhotoIndex >= flatVisiblePhotos.length - 1}
+                onClick={() => {
+                  const next = flatVisiblePhotos[activePhotoIndex + 1];
+                  if (!next) return;
+                  setViewer({
+                    submissionId: next.submission.id,
+                    photoId: next.photo.id,
+                  });
+                }}
+                className="min-h-11 rounded-xl bg-[#eaf3fb] px-4 text-sm font-extrabold text-[#2563eb] disabled:opacity-40"
+              >
+                다음
+              </button>
+              <a
+                href={activePhoto.photo.signedUrl}
+                download={activePhoto.photo.originalFileName}
+                className="flex min-h-11 items-center justify-center rounded-xl border border-[#cbddeb] px-4 text-sm font-extrabold text-[#39566d]"
+              >
+                원본 다운로드
+              </a>
+              <button
+                type="button"
+                disabled={savingPhotoId === activePhoto.photo.id}
+                onClick={() =>
+                  void togglePhoto(
+                    activePhoto.photo.id,
+                    !activePhoto.photo.selectedForPromotion,
+                  )
+                }
+                className={`min-h-11 rounded-xl px-4 text-sm font-extrabold transition disabled:opacity-60 ${
+                  activePhoto.photo.selectedForPromotion
+                    ? "bg-[#eaf3fb] text-[#2563eb]"
+                    : "bg-[#2563eb] text-white"
+                }`}
+              >
+                {activePhoto.photo.selectedForPromotion
+                  ? "채택 해제"
+                  : "채택하기"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
