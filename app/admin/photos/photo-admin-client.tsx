@@ -229,22 +229,27 @@ export function PhotoAdminClient() {
     () => groupSubmissions(visibleSubmissions),
     [visibleSubmissions],
   );
-  const flatVisiblePhotos = useMemo(
-    () =>
-      visibleSubmissions.flatMap((submission) =>
-        submission.photos.map((photo) => ({ submission, photo })),
-      ),
-    [visibleSubmissions],
-  );
-  const activePhotoIndex = useMemo(() => {
-    if (!viewer) return -1;
-    return flatVisiblePhotos.findIndex(
-      ({ submission, photo }) =>
-        submission.id === viewer.submissionId && photo.id === viewer.photoId,
+  const activeSubmission = useMemo(() => {
+    if (!viewer) return null;
+    return (
+      visibleSubmissions.find(
+        (submission) => submission.id === viewer.submissionId,
+      ) || null
     );
-  }, [flatVisiblePhotos, viewer]);
+  }, [viewer, visibleSubmissions]);
+  const activePhotoIndex = useMemo(() => {
+    if (!activeSubmission || !viewer) return -1;
+    return activeSubmission.photos.findIndex(
+      (photo) => photo.id === viewer.photoId,
+    );
+  }, [activeSubmission, viewer]);
   const activePhoto =
-    activePhotoIndex >= 0 ? flatVisiblePhotos[activePhotoIndex] : null;
+    activeSubmission && activePhotoIndex >= 0
+      ? {
+          submission: activeSubmission,
+          photo: activeSubmission.photos[activePhotoIndex],
+        }
+      : null;
 
   useEffect(() => {
     const savedToken = sessionStorage.getItem(TOKEN_KEY) || "";
@@ -646,7 +651,8 @@ export function PhotoAdminClient() {
                   {activePhoto.submission.organizationName
                     ? ` / ${activePhoto.submission.organizationName}`
                     : ""}{" "}
-                  · {activePhotoIndex + 1} / {flatVisiblePhotos.length}
+                  · {activePhotoIndex + 1} /{" "}
+                  {activePhoto.submission.photos.length}
                 </p>
               </div>
               <button
@@ -667,17 +673,25 @@ export function PhotoAdminClient() {
               />
             </div>
 
-            <div className="grid gap-2 border-t border-[#d8e8f4] p-3 sm:grid-cols-[auto_auto_1fr_auto_auto] sm:items-center">
+            <div className="grid gap-2 border-t border-[#d8e8f4] p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+              <a
+                href={activePhoto.photo.signedUrl}
+                download={activePhoto.photo.originalFileName}
+                className="flex min-h-11 items-center justify-center rounded-xl border border-[#cbddeb] px-4 text-sm font-extrabold text-[#39566d]"
+              >
+                원본 다운로드
+              </a>
               <button
                 type="button"
                 aria-label="이전 사진"
                 disabled={activePhotoIndex <= 0}
                 onClick={() => {
-                  const previous = flatVisiblePhotos[activePhotoIndex - 1];
+                  const previous =
+                    activePhoto.submission.photos[activePhotoIndex - 1];
                   if (!previous) return;
                   setViewer({
-                    submissionId: previous.submission.id,
-                    photoId: previous.photo.id,
+                    submissionId: activePhoto.submission.id,
+                    photoId: previous.id,
                   });
                 }}
                 className="min-h-11 rounded-xl bg-[#eaf3fb] px-4 text-sm font-extrabold text-[#2563eb] disabled:opacity-40"
@@ -687,26 +701,22 @@ export function PhotoAdminClient() {
               <button
                 type="button"
                 aria-label="다음 사진"
-                disabled={activePhotoIndex >= flatVisiblePhotos.length - 1}
+                disabled={
+                  activePhotoIndex >= activePhoto.submission.photos.length - 1
+                }
                 onClick={() => {
-                  const next = flatVisiblePhotos[activePhotoIndex + 1];
+                  const next =
+                    activePhoto.submission.photos[activePhotoIndex + 1];
                   if (!next) return;
                   setViewer({
-                    submissionId: next.submission.id,
-                    photoId: next.photo.id,
+                    submissionId: activePhoto.submission.id,
+                    photoId: next.id,
                   });
                 }}
                 className="min-h-11 rounded-xl bg-[#eaf3fb] px-4 text-sm font-extrabold text-[#2563eb] disabled:opacity-40"
               >
                 다음
               </button>
-              <a
-                href={activePhoto.photo.signedUrl}
-                download={activePhoto.photo.originalFileName}
-                className="flex min-h-11 items-center justify-center rounded-xl border border-[#cbddeb] px-4 text-sm font-extrabold text-[#39566d]"
-              >
-                원본 다운로드
-              </a>
               <button
                 type="button"
                 disabled={savingPhotoId === activePhoto.photo.id}

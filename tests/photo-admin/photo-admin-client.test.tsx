@@ -239,10 +239,31 @@ describe("PhotoAdminClient", () => {
       within(dialog).getByRole("link", { name: "원본 다운로드" }),
     ).toHaveAttribute("href", "https://example.com/marong-1.jpg");
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "다음 사진" }));
+    const previousButton = within(dialog).getByRole("button", {
+      name: "이전 사진",
+    });
+    const nextButton = within(dialog).getByRole("button", {
+      name: "다음 사진",
+    });
+    const selectButton = within(dialog).getByRole("button", {
+      name: "채택하기",
+    });
+    expect(previousButton.compareDocumentPosition(selectButton)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(nextButton.compareDocumentPosition(selectButton)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    fireEvent.click(nextButton);
     expect(
       within(dialog).getByAltText("마롱 2번째 사진 크게 보기"),
     ).toHaveAttribute("src", "https://example.com/marong-2.jpg");
+    expect(within(dialog).getByText(/2\s*\/\s*2/)).toBeInTheDocument();
+    expect(nextButton).toBeDisabled();
+    expect(
+      within(dialog).queryByAltText("초코 1번째 사진 크게 보기"),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "채택 해제" }));
 
