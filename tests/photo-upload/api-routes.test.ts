@@ -167,8 +167,9 @@ describe("photo upload API routes", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
       `/storage/v1/object/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg`,
     );
-    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({
-      "x-upsert": "true",
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toMatchObject({
+      "x-upsert": expect.any(String),
     });
     const record = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(record).toMatchObject({
@@ -197,5 +198,31 @@ describe("photo upload API routes", () => {
 
     expect(response.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("completes a submission through the Supabase RPC", async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 204 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await completePost(
+      new Request("http://localhost/api/photo-upload/complete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          submissionId,
+          uploadSession,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      "/rest/v1/rpc/complete_photo_submission",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      target_submission_id: submissionId,
+    });
   });
 });

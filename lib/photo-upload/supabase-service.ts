@@ -109,11 +109,10 @@ export async function uploadOriginalImage({
   const uploadResponse = await fetch(
     `${supabase.url}/storage/v1/object/${supabase.bucket}/${storagePath}`,
     {
-      method: "PUT",
+      method: "POST",
       headers: {
         ...headers(supabase),
         "content-type": "image/jpeg",
-        "x-upsert": "true",
       },
       body: new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }),
     },
@@ -122,13 +121,13 @@ export async function uploadOriginalImage({
   await assertOk(uploadResponse);
 
   const recordResponse = await fetch(
-    `${supabase.url}/rest/v1/photo_files?on_conflict=submission_id,photo_index,variant`,
+    `${supabase.url}/rest/v1/photo_files`,
     {
       method: "POST",
       headers: {
         ...headers(supabase),
         "content-type": "application/json",
-        prefer: "resolution=merge-duplicates,return=minimal",
+        prefer: "return=minimal",
       },
       body: JSON.stringify({
         submission_id: submissionId,
@@ -150,34 +149,22 @@ export async function uploadOriginalImage({
 
 export async function completeSubmission(
   submissionId: string,
-  photoCount: number,
+  _photoCount: number,
 ): Promise<void> {
+  void _photoCount;
+
   const supabase = config();
-  const filesResponse = await fetch(
-    `${supabase.url}/rest/v1/photo_files?submission_id=eq.${submissionId}&variant=eq.original&select=id`,
-    {
-      headers: headers(supabase),
-    },
-  );
-  await assertOk(filesResponse);
-
-  const files = (await filesResponse.json()) as unknown[];
-  if (files.length !== photoCount) {
-    throw new Error("Missing uploaded photos");
-  }
-
   const completeResponse = await fetch(
-    `${supabase.url}/rest/v1/photo_submissions?id=eq.${submissionId}`,
+    `${supabase.url}/rest/v1/rpc/complete_photo_submission`,
     {
-      method: "PATCH",
+      method: "POST",
       headers: {
         ...headers(supabase),
         "content-type": "application/json",
         prefer: "return=minimal",
       },
       body: JSON.stringify({
-        status: "completed",
-        completed_at: new Date().toISOString(),
+        target_submission_id: submissionId,
       }),
     },
   );

@@ -64,9 +64,10 @@ alter table public.photo_submissions enable row level security;
 alter table public.photo_files enable row level security;
 
 grant usage on schema public to anon;
-grant insert, update on public.photo_submissions to anon;
+grant insert on public.photo_submissions to anon;
+revoke update on public.photo_submissions from anon;
 grant insert, update on public.photo_files to anon;
-grant select (id, submission_id, variant) on public.photo_files to anon;
+revoke select on public.photo_files from anon;
 
 drop policy if exists "anon can create volunteer photo submissions"
   on public.photo_submissions;
@@ -83,12 +84,6 @@ create policy "anon can create volunteer photo submissions"
 
 drop policy if exists "anon can complete volunteer photo submissions"
   on public.photo_submissions;
-create policy "anon can complete volunteer photo submissions"
-  on public.photo_submissions
-  for update
-  to anon
-  using (status = 'uploading')
-  with check (status = 'completed' and completed_at is not null);
 
 drop policy if exists "anon can create original photo file records"
   on public.photo_files;
@@ -123,11 +118,8 @@ create policy "anon can update original photo file records"
 
 drop policy if exists "anon can count original photo file records"
   on public.photo_files;
-create policy "anon can count original photo file records"
-  on public.photo_files
-  for select
-  to anon
-  using (variant = 'original' and storage_bucket = 'volunteer-photos');
+drop policy if exists "anon can inspect original volunteer photos"
+  on storage.objects;
 
 drop policy if exists "anon can upload original volunteer photos"
   on storage.objects;
@@ -139,12 +131,29 @@ create policy "anon can upload original volunteer photos"
 
 drop policy if exists "anon can overwrite original volunteer photos"
   on storage.objects;
-create policy "anon can overwrite original volunteer photos"
-  on storage.objects
-  for update
-  to anon
-  using (bucket_id = 'volunteer-photos' and name like 'original/%')
-  with check (bucket_id = 'volunteer-photos' and name like 'original/%');
+
+create or replace function public.complete_photo_submission(target_submission_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.photo_submissions
+  set
+    status = 'completed',
+    completed_at = now()
+  where id = target_submission_id
+    and status = 'uploading';
+
+  if not found then
+    raise exception 'submission is missing or already completed';
+  end if;
+end;
+$$;
+
+revoke all on function public.complete_photo_submission(uuid) from public;
+grant execute on function public.complete_photo_submission(uuid) to anon;
 
 comment on table public.photo_submissions is
   'Volunteer photo upload submissions. volunteer_user_id is nullable until auth/user feed is introduced.';
