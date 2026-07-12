@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import sharp from "sharp";
 
 import { watermarkLabel } from "@/lib/photo-upload/validation";
@@ -7,6 +10,46 @@ type WatermarkInput = {
   organizationName: string;
   photographerName: string;
 };
+
+let fontFaceCss: string | undefined;
+
+function fontFaceSource(fontPath: string): string {
+  return `url(data:font/woff2;base64,${readFileSync(fontPath).toString("base64")}) format('woff2')`;
+}
+
+function embeddedFontFaceCss(): string {
+  if (!fontFaceCss) {
+    const latinFontPath = join(
+      process.cwd(),
+      "public",
+      "fonts",
+      "noto-sans-kr-latin-700-normal.woff2",
+    );
+    const koreanFontPath = join(
+      process.cwd(),
+      "public",
+      "fonts",
+      "noto-sans-kr-korean-700-normal.woff2",
+    );
+
+    fontFaceCss = `
+        @font-face {
+          font-family: 'Noto Sans KR';
+          font-style: normal;
+          font-weight: 700;
+          src: ${fontFaceSource(latinFontPath)};
+        }
+        @font-face {
+          font-family: 'Noto Sans KR';
+          font-style: normal;
+          font-weight: 700;
+          src: ${fontFaceSource(koreanFontPath)};
+        }
+      `;
+  }
+
+  return fontFaceCss;
+}
 
 function escapeXml(value: string): string {
   return value
@@ -48,7 +91,7 @@ function fittedLabel(
   return { text: ellipsis, width: estimateTextWidth(ellipsis, fontSize) };
 }
 
-function watermarkSvg({
+export function buildWatermarkSvg({
   width,
   height,
   label,
@@ -77,8 +120,13 @@ function watermarkSvg({
 
   return Buffer.from(
     `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <style>
+          ${embeddedFontFaceCss()}
+        </style>
+      </defs>
       <rect x="${x}" y="${y}" width="${boxWidth}" height="${boxHeight}" rx="${radius}" fill="rgba(0,0,0,0.62)"/>
-      <text x="${textX}" y="${textY}" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="700" dominant-baseline="middle">${escapeXml(fitted.text)}</text>
+      <text x="${textX}" y="${textY}" fill="#fff" font-family="'Noto Sans KR', Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="700" dominant-baseline="middle">${escapeXml(fitted.text)}</text>
     </svg>`,
   );
 }
@@ -101,7 +149,7 @@ export async function createWatermarkedJpeg({
     .rotate()
     .composite([
       {
-        input: watermarkSvg({
+        input: buildWatermarkSvg({
           width,
           height,
           label: watermarkLabel(organizationName, photographerName),

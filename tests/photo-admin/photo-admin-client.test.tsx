@@ -413,6 +413,16 @@ describe("PhotoAdminClient", () => {
     expect(watermarkedLink).toHaveAttribute("target", "_blank");
   });
 
+  it("allows completed submissions to regenerate watermarks", async () => {
+    await renderLoadedAdmin();
+
+    const regenerateButton = screen.getByRole("button", {
+      name: "콩이 워터마크 다시 생성",
+    });
+
+    expect(regenerateButton).toBeEnabled();
+  });
+
   it("shows generated watermarked links after review completion", async () => {
     const fetchMock = vi.fn(async (url: string | URL | Request) => {
       if (String(url).includes("/api/admin/photo-submissions/review-status")) {

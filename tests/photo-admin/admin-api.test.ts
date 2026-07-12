@@ -366,4 +366,83 @@ describe("photo admin API routes", () => {
       paths: [watermarkedStoragePath],
     });
   });
+
+  it("regenerates completed watermarked files when review completion is requested again", async () => {
+    const originalStoragePath = `original/2026-07-11/${submissionId}/photo_02.jpg`;
+    const watermarkedStoragePath =
+      `watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg`;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            photographer_name: "유가희",
+            organization_name: "단체",
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            id: secondPhotoFileId,
+            submission_id: submissionId,
+            created_at: "2026-07-11T14:00:31.000Z",
+            photo_index: 1,
+            storage_bucket: "volunteer-photos",
+            storage_path: originalStoragePath,
+            original_file_name: "marong-2.jpg",
+            content_type: "image/jpeg",
+            byte_size: 5678,
+            selected_for_promotion: true,
+            watermark_status: "completed",
+            watermarked_storage_path: watermarkedStoragePath,
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg?token=watermarked-2`,
+          },
+        ]),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await reviewStatusPost(
+      new Request("http://localhost/api/admin/photo-submissions/review-status", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-admin-token": adminToken,
+        },
+        body: JSON.stringify({
+          submissionId,
+          reviewStatus: "completed",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(sharpMock.sharp).toHaveBeenCalled();
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain(
+      `/storage/v1/object/volunteer-photos/${originalStoragePath}`,
+    );
+    expect(String(fetchMock.mock.calls[4]?.[0])).toContain(
+      `/storage/v1/object/volunteer-photos/${watermarkedStoragePath}`,
+    );
+    expect(fetchMock.mock.calls[4]?.[1]?.headers).toMatchObject({
+      "x-upsert": "true",
+    });
+  });
 });

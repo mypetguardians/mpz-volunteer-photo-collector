@@ -693,11 +693,12 @@ export function PhotoAdminClient() {
                       </span>
                       <button
                         type="button"
-                        aria-label={`${submission.animalName} 업로드 처리완료`}
-                        disabled={
-                          savingSubmissionId === submission.id ||
+                        aria-label={
                           submission.reviewStatus === "completed"
+                            ? `${submission.animalName} 워터마크 다시 생성`
+                            : `${submission.animalName} 업로드 처리완료`
                         }
+                        disabled={savingSubmissionId === submission.id}
                         onClick={() =>
                           void setSubmissionReviewStatus(
                             submission.id,
@@ -711,7 +712,7 @@ export function PhotoAdminClient() {
                         }`}
                       >
                         {submission.reviewStatus === "completed"
-                          ? "처리완료"
+                          ? "워터마크 다시 생성"
                           : "이 업로드 처리완료"}
                       </button>
                     </div>
@@ -917,10 +918,7 @@ export function PhotoAdminClient() {
               </button>
               <button
                 type="button"
-                disabled={
-                  savingSubmissionId === activePhoto.submission.id ||
-                  activePhoto.submission.reviewStatus === "completed"
-                }
+                disabled={savingSubmissionId === activePhoto.submission.id}
                 onClick={() =>
                   void setSubmissionReviewStatus(
                     activePhoto.submission.id,
@@ -934,7 +932,7 @@ export function PhotoAdminClient() {
                 }`}
               >
                 {activePhoto.submission.reviewStatus === "completed"
-                  ? "업로드 처리완료"
+                  ? "워터마크 다시 생성"
                   : "이 업로드 처리완료"}
               </button>
             </div>

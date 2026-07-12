@@ -537,17 +537,6 @@ async function generateWatermarksForSelectedPhotos(
   const generatedPhotos: Array<{ id: string; storagePath: string }> = [];
 
   for (const photo of photos) {
-    if (
-      photo.watermark_status === "completed" &&
-      photo.watermarked_storage_path
-    ) {
-      generatedPhotos.push({
-        id: photo.id,
-        storagePath: photo.watermarked_storage_path,
-      });
-      continue;
-    }
-
     try {
       await updateOriginalWatermarkStatus(supabase, photo.id, {
         watermark_status: "processing",
