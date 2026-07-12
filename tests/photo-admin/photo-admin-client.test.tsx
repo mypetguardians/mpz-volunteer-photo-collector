@@ -56,7 +56,7 @@ const submissions = [
     photographerName: "김보미",
     organizationName: "",
     volunteerPhoneLast4: "5678",
-    photoCount: 1,
+    photoCount: 3,
     photos: [
       {
         id: "photo-3",
@@ -65,6 +65,26 @@ const submissions = [
         thumbnailUrl: "https://example.com/choco-1-thumb.jpg",
         originalFileName: "choco-1.jpg",
         byteSize: 3 * 1024 * 1024,
+        selectedForPromotion: false,
+        watermarkStatus: "pending",
+      },
+      {
+        id: "photo-5",
+        photoIndex: 1,
+        signedUrl: "https://example.com/choco-2.jpg",
+        thumbnailUrl: "https://example.com/choco-2-thumb.jpg",
+        originalFileName: "choco-2.jpg",
+        byteSize: 2 * 1024 * 1024,
+        selectedForPromotion: false,
+        watermarkStatus: "pending",
+      },
+      {
+        id: "photo-6",
+        photoIndex: 2,
+        signedUrl: "https://example.com/choco-3.jpg",
+        thumbnailUrl: "https://example.com/choco-3-thumb.jpg",
+        originalFileName: "choco-3.jpg",
+        byteSize: 1024 * 1024,
         selectedForPromotion: false,
         watermarkStatus: "pending",
       },
@@ -135,8 +155,8 @@ describe("PhotoAdminClient", () => {
 
     await screen.findByRole("heading", { name: "초코" });
     expect(
-      screen.queryByRole("heading", { name: "마롱" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "마롱" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "콩이" }),
     ).not.toBeInTheDocument();
@@ -144,11 +164,11 @@ describe("PhotoAdminClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "처리완료" }));
 
     expect(
-      await screen.findByRole("heading", { name: "마롱" }),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("heading", { name: "콩이" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "마롱" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "초코" }),
     ).not.toBeInTheDocument();
@@ -322,7 +342,7 @@ describe("PhotoAdminClient", () => {
     });
   });
 
-  it("keeps the viewer open after selecting a pending photo", async () => {
+  it("keeps a partially selected submission pending after selecting one photo", async () => {
     setupFetch();
     sessionStorage.setItem("mpz-admin-token", token);
     render(<PhotoAdminClient />);
@@ -337,8 +357,8 @@ describe("PhotoAdminClient", () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByRole("heading", { name: "초코" }),
-      ).not.toBeInTheDocument();
+        screen.getByRole("heading", { name: "초코" }),
+      ).toBeInTheDocument();
     });
     const updatedDialog = screen.getByRole("dialog", {
       name: "사진 크게 보기",

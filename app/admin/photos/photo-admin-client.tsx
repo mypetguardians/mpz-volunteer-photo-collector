@@ -136,11 +136,9 @@ function uniqueValues(
 }
 
 function isSubmissionProcessed(submission: AdminSubmission): boolean {
-  return submission.photos.some(
-    (photo) =>
-      photo.selectedForPromotion ||
-      photo.watermarkStatus === "requested" ||
-      photo.watermarkStatus === "completed",
+  return (
+    submission.photos.length > 0 &&
+    submission.photos.every((photo) => photo.selectedForPromotion)
   );
 }
 
