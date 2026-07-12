@@ -321,4 +321,30 @@ describe("PhotoAdminClient", () => {
       );
     });
   });
+
+  it("keeps the viewer open after selecting a pending photo", async () => {
+    setupFetch();
+    sessionStorage.setItem("mpz-admin-token", token);
+    render(<PhotoAdminClient />);
+    await screen.findByRole("heading", { name: "초코" });
+
+    fireEvent.click(screen.getByRole("button", { name: "choco-1.jpg 크게 보기" }));
+
+    const dialog = screen.getByRole("dialog", {
+      name: "사진 크게 보기",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "채택하기" }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "초코" }),
+      ).not.toBeInTheDocument();
+    });
+    const updatedDialog = screen.getByRole("dialog", {
+      name: "사진 크게 보기",
+    });
+    expect(
+      within(updatedDialog).getByAltText("초코 1번째 사진 크게 보기"),
+    ).toHaveAttribute("src", "https://example.com/choco-1.jpg");
+  });
 });

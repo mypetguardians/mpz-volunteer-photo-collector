@@ -268,11 +268,11 @@ export function PhotoAdminClient() {
   const activeSubmission = useMemo(() => {
     if (!viewer) return null;
     return (
-      visibleSubmissions.find(
+      submissions.find(
         (submission) => submission.id === viewer.submissionId,
       ) || null
     );
-  }, [viewer, visibleSubmissions]);
+  }, [submissions, viewer]);
   const activePhotoIndex = useMemo(() => {
     if (!activeSubmission || !viewer) return -1;
     return activeSubmission.photos.findIndex(
