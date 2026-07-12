@@ -115,8 +115,9 @@ describe("photo admin API routes", () => {
             content_type: "image/jpeg",
             byte_size: 5678,
             selected_for_promotion: true,
-            watermark_status: "requested",
-            watermarked_storage_path: null,
+            watermark_status: "completed",
+            watermarked_storage_path:
+              `watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg`,
           },
         ]),
       )
@@ -141,6 +142,14 @@ describe("photo admin API routes", () => {
           {
             signedURL:
               `/object/sign/volunteer-photos/render/image/authenticated/original/2026-07-11/${submissionId}/photo_02.jpg?token=thumb-2`,
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg?token=watermarked-2`,
           },
         ]),
       );
@@ -175,6 +184,8 @@ describe("photo admin API routes", () => {
                 `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_02.jpg?token=signed-2`,
               thumbnailUrl:
                 `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/render/image/authenticated/original/2026-07-11/${submissionId}/photo_02.jpg?token=thumb-2`,
+              watermarkedUrl:
+                `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg?token=watermarked-2`,
             },
           ],
         },
@@ -183,7 +194,7 @@ describe("photo admin API routes", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
       "/rest/v1/photo_submissions",
     );
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(String(fetchMock.mock.calls[2]?.[0])).toContain(
       "/storage/v1/object/sign/volunteer-photos",
     );
@@ -209,6 +220,12 @@ describe("photo admin API routes", () => {
         resize: "cover",
         quality: 60,
       },
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[4]?.[1]?.body))).toEqual({
+      expiresIn: 3600,
+      paths: [
+        `watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg`,
+      ],
     });
   });
 
@@ -282,7 +299,15 @@ describe("photo admin API routes", () => {
       )
       .mockResolvedValueOnce(new Response(null, { status: 200 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg?token=watermarked-2`,
+          },
+        ]),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await reviewStatusPost(
@@ -302,7 +327,13 @@ describe("photo admin API routes", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       ok: true,
-      watermarkedPhotoIds: [secondPhotoFileId],
+      watermarkedPhotos: [
+        {
+          id: secondPhotoFileId,
+          watermarkedUrl:
+            `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg?token=watermarked-2`,
+        },
+      ],
     });
     expect(sharpMock.sharp).toHaveBeenCalled();
     expect(fetchMock.mock.calls[2]?.[1]?.method).toBe("PATCH");
@@ -326,6 +357,13 @@ describe("photo admin API routes", () => {
     expect(fetchMock.mock.calls[6]?.[1]?.method).toBe("PATCH");
     expect(JSON.parse(String(fetchMock.mock.calls[6]?.[1]?.body))).toEqual({
       review_status: "completed",
+    });
+    expect(String(fetchMock.mock.calls[7]?.[0])).toContain(
+      "/storage/v1/object/sign/volunteer-photos",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[7]?.[1]?.body))).toEqual({
+      expiresIn: 3600,
+      paths: [watermarkedStoragePath],
     });
   });
 });

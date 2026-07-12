@@ -13,6 +13,7 @@ type AdminPhotoFile = {
   photoIndex: number;
   signedUrl: string;
   thumbnailUrl: string;
+  watermarkedUrl: string;
   originalFileName: string;
   byteSize: number;
   selectedForPromotion: boolean;
@@ -38,6 +39,15 @@ type ListResponse = {
   ok: boolean;
   error?: string;
   submissions?: AdminSubmission[];
+};
+
+type ReviewStatusResponse = {
+  ok: boolean;
+  error?: string;
+  watermarkedPhotos?: Array<{
+    id: string;
+    watermarkedUrl: string;
+  }>;
 };
 
 type PhotoViewerState = {
@@ -394,14 +404,36 @@ export function PhotoAdminClient() {
     setSavingSubmissionId(submissionId);
     setError("");
     try {
-      await readJson("/api/admin/photo-submissions/review-status", token, {
-        method: "POST",
-        body: JSON.stringify({ submissionId, reviewStatus }),
-      });
+      const result = await readJson<ReviewStatusResponse>(
+        "/api/admin/photo-submissions/review-status",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({ submissionId, reviewStatus }),
+        },
+      );
+      const watermarkedUrls = new Map(
+        (result.watermarkedPhotos || []).map((photo) => [
+          photo.id,
+          photo.watermarkedUrl,
+        ]),
+      );
       setSubmissions((current) =>
         current.map((submission) =>
           submission.id === submissionId
-            ? { ...submission, reviewStatus }
+            ? {
+                ...submission,
+                reviewStatus,
+                photos: submission.photos.map((photo) =>
+                  watermarkedUrls.has(photo.id)
+                    ? {
+                        ...photo,
+                        watermarkStatus: "completed",
+                        watermarkedUrl: watermarkedUrls.get(photo.id) || "",
+                      }
+                    : photo,
+                ),
+              }
             : submission,
         ),
       );
@@ -726,6 +758,16 @@ export function PhotoAdminClient() {
                             {formatBytes(photo.byteSize)} ·{" "}
                             {photo.watermarkStatus}
                           </p>
+                          {photo.watermarkedUrl && (
+                            <a
+                              href={photo.watermarkedUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex min-h-9 items-center justify-center rounded-xl bg-[#eaf3fb] px-3 text-xs font-extrabold text-[#2563eb]"
+                            >
+                              워터마크본 보기
+                            </a>
+                          )}
                           <button
                             type="button"
                             disabled={savingPhotoId === photo.id}
@@ -808,6 +850,16 @@ export function PhotoAdminClient() {
               >
                 원본 다운로드
               </a>
+              {activePhoto.photo.watermarkedUrl && (
+                <a
+                  href={activePhoto.photo.watermarkedUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-h-11 items-center justify-center rounded-xl bg-[#eaf3fb] px-4 text-sm font-extrabold text-[#2563eb]"
+                >
+                  워터마크본 보기
+                </a>
+              )}
               <button
                 type="button"
                 aria-label="이전 사진"

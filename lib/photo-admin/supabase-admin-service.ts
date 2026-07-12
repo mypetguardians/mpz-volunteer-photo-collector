@@ -55,6 +55,7 @@ export type AdminPhotoFile = {
   photoIndex: number;
   signedUrl: string;
   thumbnailUrl: string;
+  watermarkedUrl: string;
   originalFileName: string;
   byteSize: number;
   selectedForPromotion: boolean;
@@ -89,7 +90,10 @@ export type SetSubmissionReviewStatusInput = {
 };
 
 export type SetSubmissionReviewStatusResult = {
-  watermarkedPhotoIds: string[];
+  watermarkedPhotos: Array<{
+    id: string;
+    watermarkedUrl: string;
+  }>;
 };
 
 function config(): SupabaseAdminConfig {
@@ -294,6 +298,10 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
     files.map((file) => file.storage_path),
     ADMIN_THUMBNAIL_TRANSFORM,
   );
+  const watermarkedPaths = files
+    .map((file) => file.watermarked_storage_path)
+    .filter((path): path is string => Boolean(path));
+  const watermarkedUrls = await createSignedUrls(supabase, watermarkedPaths);
 
   return submissions.map((submission) => ({
     id: submission.id,
@@ -315,6 +323,9 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
         thumbnailUrls.get(file.storage_path) ||
         signedUrls.get(file.storage_path) ||
         "",
+      watermarkedUrl: file.watermarked_storage_path
+        ? watermarkedUrls.get(file.watermarked_storage_path) || ""
+        : "",
       originalFileName: file.original_file_name,
       byteSize: file.byte_size,
       selectedForPromotion: file.selected_for_promotion,
@@ -406,7 +417,12 @@ export async function setSubmissionReviewStatus({
 
   await assertOk(updateResponse);
 
-  return { watermarkedPhotoIds };
+  return {
+    watermarkedPhotos: await signedWatermarkedPhotos(
+      supabase,
+      watermarkedPhotoIds,
+    ),
+  };
 }
 
 async function fetchSubmissionForWatermark(
@@ -513,18 +529,22 @@ async function uploadWatermarkedObject(
 async function generateWatermarksForSelectedPhotos(
   supabase: SupabaseAdminConfig,
   submissionId: string,
-): Promise<string[]> {
+): Promise<Array<{ id: string; storagePath: string }>> {
   const [submission, photos] = await Promise.all([
     fetchSubmissionForWatermark(supabase, submissionId),
     fetchSelectedOriginalPhotos(supabase, submissionId),
   ]);
-  const generatedPhotoIds: string[] = [];
+  const generatedPhotos: Array<{ id: string; storagePath: string }> = [];
 
   for (const photo of photos) {
     if (
       photo.watermark_status === "completed" &&
       photo.watermarked_storage_path
     ) {
+      generatedPhotos.push({
+        id: photo.id,
+        storagePath: photo.watermarked_storage_path,
+      });
       continue;
     }
 
@@ -553,7 +573,10 @@ async function generateWatermarksForSelectedPhotos(
         watermark_status: "completed",
         watermarked_storage_path: watermarkedStoragePath,
       });
-      generatedPhotoIds.push(photo.id);
+      generatedPhotos.push({
+        id: photo.id,
+        storagePath: watermarkedStoragePath,
+      });
     } catch (error) {
       await updateOriginalWatermarkStatus(supabase, photo.id, {
         watermark_status: "failed",
@@ -562,5 +585,20 @@ async function generateWatermarksForSelectedPhotos(
     }
   }
 
-  return generatedPhotoIds;
+  return generatedPhotos;
+}
+
+async function signedWatermarkedPhotos(
+  supabase: SupabaseAdminConfig,
+  photos: Array<{ id: string; storagePath: string }>,
+): Promise<Array<{ id: string; watermarkedUrl: string }>> {
+  const signedUrls = await createSignedUrls(
+    supabase,
+    photos.map((photo) => photo.storagePath),
+  );
+
+  return photos.map((photo) => ({
+    id: photo.id,
+    watermarkedUrl: signedUrls.get(photo.storagePath) || "",
+  }));
 }

@@ -114,6 +114,7 @@ const submissions = [
         byteSize: 4096,
         selectedForPromotion: true,
         watermarkStatus: "completed",
+        watermarkedUrl: "https://example.com/kongi-1-watermarked.jpg",
       },
     ],
   },
@@ -396,5 +397,62 @@ describe("PhotoAdminClient", () => {
     expect(
       await screen.findByRole("heading", { name: "초코" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows watermarked photo links for completed watermarks", async () => {
+    await renderLoadedAdmin();
+
+    const watermarkedLink = screen.getByRole("link", {
+      name: "워터마크본 보기",
+    });
+
+    expect(watermarkedLink).toHaveAttribute(
+      "href",
+      "https://example.com/kongi-1-watermarked.jpg",
+    );
+    expect(watermarkedLink).toHaveAttribute("target", "_blank");
+  });
+
+  it("shows generated watermarked links after review completion", async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes("/api/admin/photo-submissions/review-status")) {
+        return Response.json({
+          ok: true,
+          watermarkedPhotos: [
+            {
+              id: "photo-2",
+              watermarkedUrl: "https://example.com/marong-2-watermarked.jpg",
+            },
+          ],
+        });
+      }
+
+      if (String(url).includes("/api/admin/photo-submissions")) {
+        return Response.json({ ok: true, submissions });
+      }
+
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    sessionStorage.setItem("mpz-admin-token", token);
+    render(<PhotoAdminClient />);
+    await screen.findByRole("heading", { name: "마롱" });
+
+    fireEvent.click(screen.getByRole("button", { name: "마롱 업로드 처리완료" }));
+    fireEvent.click(screen.getByRole("button", { name: "처리완료" }));
+
+    await waitFor(() => {
+      const links = screen.getAllByRole("link", {
+        name: "워터마크본 보기",
+      });
+
+      expect(
+        links.some(
+          (link) =>
+            link.getAttribute("href") ===
+            "https://example.com/marong-2-watermarked.jpg",
+        ),
+      ).toBe(true);
+    });
   });
 });
