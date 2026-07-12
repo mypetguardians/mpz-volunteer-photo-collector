@@ -23,6 +23,7 @@ type AdminSubmission = {
   id: string;
   createdAt: string;
   completedAt: string | null;
+  reviewStatus: ReviewStatusFilter;
   shelterName: string;
   animalName: string;
   animalDescription: string;
@@ -136,10 +137,7 @@ function uniqueValues(
 }
 
 function isSubmissionProcessed(submission: AdminSubmission): boolean {
-  return (
-    submission.photos.length > 0 &&
-    submission.photos.every((photo) => photo.selectedForPromotion)
-  );
+  return submission.reviewStatus === "completed";
 }
 
 async function readJson<T>(
@@ -173,6 +171,7 @@ export function PhotoAdminClient() {
   const [submissions, setSubmissions] = useState<AdminSubmission[]>([]);
   const [loading, setLoading] = useState(false);
   const [savingPhotoId, setSavingPhotoId] = useState("");
+  const [savingSubmissionId, setSavingSubmissionId] = useState("");
   const [error, setError] = useState("");
   const [filters, setFilters] = useState<AdminFilters>({
     shelterName: "",
@@ -384,6 +383,36 @@ export function PhotoAdminClient() {
       );
     } finally {
       setSavingPhotoId("");
+    }
+  }
+
+  async function setSubmissionReviewStatus(
+    submissionId: string,
+    reviewStatus: ReviewStatusFilter,
+  ) {
+    if (reviewStatus === "all") return;
+    setSavingSubmissionId(submissionId);
+    setError("");
+    try {
+      await readJson("/api/admin/photo-submissions/review-status", token, {
+        method: "POST",
+        body: JSON.stringify({ submissionId, reviewStatus }),
+      });
+      setSubmissions((current) =>
+        current.map((submission) =>
+          submission.id === submissionId
+            ? { ...submission, reviewStatus }
+            : submission,
+        ),
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "처리 상태를 저장하지 못했습니다.",
+      );
+    } finally {
+      setSavingSubmissionId("");
     }
   }
 
@@ -626,9 +655,34 @@ export function PhotoAdminClient() {
                           : ""}
                       </p>
                     </div>
-                    <span className="w-fit rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#2563eb] ring-1 ring-[#cbddeb]">
-                      사진 {submission.photos.length}장
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="w-fit rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#2563eb] ring-1 ring-[#cbddeb]">
+                        사진 {submission.photos.length}장
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`${submission.animalName} 업로드 처리완료`}
+                        disabled={
+                          savingSubmissionId === submission.id ||
+                          submission.reviewStatus === "completed"
+                        }
+                        onClick={() =>
+                          void setSubmissionReviewStatus(
+                            submission.id,
+                            "completed",
+                          )
+                        }
+                        className={`min-h-9 rounded-xl px-3 text-xs font-extrabold transition disabled:opacity-60 ${
+                          submission.reviewStatus === "completed"
+                            ? "bg-[#dbeafe] text-[#2563eb]"
+                            : "bg-[#2563eb] text-white"
+                        }`}
+                      >
+                        {submission.reviewStatus === "completed"
+                          ? "처리완료"
+                          : "이 업로드 처리완료"}
+                      </button>
+                    </div>
                   </div>
 
                   {submission.animalDescription && (
@@ -746,7 +800,7 @@ export function PhotoAdminClient() {
               />
             </div>
 
-            <div className="grid gap-2 border-t border-[#d8e8f4] p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+            <div className="grid gap-2 border-t border-[#d8e8f4] p-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-center">
               <a
                 href={activePhoto.photo.signedUrl}
                 download={activePhoto.photo.originalFileName}
@@ -808,6 +862,28 @@ export function PhotoAdminClient() {
                 {activePhoto.photo.selectedForPromotion
                   ? "채택 해제"
                   : "채택하기"}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  savingSubmissionId === activePhoto.submission.id ||
+                  activePhoto.submission.reviewStatus === "completed"
+                }
+                onClick={() =>
+                  void setSubmissionReviewStatus(
+                    activePhoto.submission.id,
+                    "completed",
+                  )
+                }
+                className={`min-h-11 rounded-xl px-4 text-sm font-extrabold transition disabled:opacity-60 ${
+                  activePhoto.submission.reviewStatus === "completed"
+                    ? "bg-[#dbeafe] text-[#2563eb]"
+                    : "bg-[#18324a] text-white"
+                }`}
+              >
+                {activePhoto.submission.reviewStatus === "completed"
+                  ? "업로드 처리완료"
+                  : "이 업로드 처리완료"}
               </button>
             </div>
           </div>

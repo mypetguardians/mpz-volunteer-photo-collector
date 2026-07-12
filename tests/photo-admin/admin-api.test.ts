@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as selectionPost } from "@/app/api/admin/photo-files/selection/route";
+import { POST as reviewStatusPost } from "@/app/api/admin/photo-submissions/review-status/route";
 import { GET as submissionsGet } from "@/app/api/admin/photo-submissions/route";
 
 const adminToken = "admin-test-token";
@@ -51,6 +52,7 @@ describe("photo admin API routes", () => {
             photographer_name: "유가희",
             organization_name: "단체",
             volunteer_phone_last4: "1234",
+            review_status: "pending",
             photo_count: 1,
           },
         ]),
@@ -127,6 +129,7 @@ describe("photo admin API routes", () => {
           id: submissionId,
           animalName: "마롱",
           volunteerPhoneLast4: "1234",
+          reviewStatus: "pending",
           photos: [
             {
               id: photoFileId,
@@ -204,6 +207,35 @@ describe("photo admin API routes", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
       selected_for_promotion: true,
       watermark_status: "requested",
+    });
+  });
+
+  it("marks submissions as review completed", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 204,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await reviewStatusPost(
+      new Request("http://localhost/api/admin/photo-submissions/review-status", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-admin-token": adminToken,
+        },
+        body: JSON.stringify({
+          submissionId,
+          reviewStatus: "completed",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      review_status: "completed",
     });
   });
 });

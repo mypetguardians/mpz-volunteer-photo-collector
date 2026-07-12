@@ -18,6 +18,7 @@ type SubmissionRow = {
   created_at: string;
   completed_at: string | null;
   status: string;
+  review_status?: ReviewStatus;
   shelter_name: string;
   animal_name: string;
   animal_description: string;
@@ -57,6 +58,7 @@ export type AdminSubmission = {
   id: string;
   createdAt: string;
   completedAt: string | null;
+  reviewStatus: ReviewStatus;
   shelterName: string;
   animalName: string;
   animalDescription: string;
@@ -70,6 +72,13 @@ export type AdminSubmission = {
 export type SetPhotoSelectionInput = {
   photoFileId: string;
   selected: boolean;
+};
+
+export type ReviewStatus = "pending" | "completed";
+
+export type SetSubmissionReviewStatusInput = {
+  submissionId: string;
+  reviewStatus: ReviewStatus;
 };
 
 function config(): SupabaseAdminConfig {
@@ -130,6 +139,13 @@ function isMissingVolunteerPhoneColumn(errorText: string): boolean {
   );
 }
 
+function isMissingReviewStatusColumn(errorText: string): boolean {
+  return (
+    errorText.includes("review_status") &&
+    (errorText.includes("column") || errorText.includes("schema cache"))
+  );
+}
+
 async function createSignedUrls(
   supabase: SupabaseAdminConfig,
   storagePaths: string[],
@@ -168,12 +184,14 @@ async function createSignedUrls(
 async function fetchSubmissionRows(
   supabase: SupabaseAdminConfig,
   includeVolunteerPhoneLast4: boolean,
+  includeReviewStatus: boolean,
 ): Promise<SubmissionRow[]> {
   const selectFields = [
     "id",
     "created_at",
     "completed_at",
     "status",
+    includeReviewStatus ? "review_status" : "",
     "shelter_name",
     "animal_name",
     "animal_description",
@@ -195,11 +213,14 @@ async function fetchSubmissionRows(
 
   if (!submissionResponse.ok) {
     const errorText = await submissionResponse.text();
+    if (includeReviewStatus && isMissingReviewStatusColumn(errorText)) {
+      return fetchSubmissionRows(supabase, includeVolunteerPhoneLast4, false);
+    }
     if (
       includeVolunteerPhoneLast4 &&
       isMissingVolunteerPhoneColumn(errorText)
     ) {
-      return fetchSubmissionRows(supabase, false);
+      return fetchSubmissionRows(supabase, false, includeReviewStatus);
     }
     throw new Error(errorText);
   }
@@ -209,7 +230,7 @@ async function fetchSubmissionRows(
 
 export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
   const supabase = config();
-  const submissions = await fetchSubmissionRows(supabase, true);
+  const submissions = await fetchSubmissionRows(supabase, true, true);
 
   if (submissions.length === 0) return [];
 
@@ -247,6 +268,7 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
     id: submission.id,
     createdAt: submission.created_at,
     completedAt: submission.completed_at,
+    reviewStatus: submission.review_status || "pending",
     shelterName: submission.shelter_name,
     animalName: submission.animal_name,
     animalDescription: submission.animal_description,
@@ -318,6 +340,30 @@ export async function setPhotoSelection({
         prefer: "return=minimal",
       },
       body: JSON.stringify(body),
+    },
+  );
+
+  await assertOk(updateResponse);
+}
+
+export async function setSubmissionReviewStatus({
+  submissionId,
+  reviewStatus,
+}: SetSubmissionReviewStatusInput): Promise<void> {
+  const supabase = config();
+  const updateResponse = await fetch(
+    restUrl("photo_submissions", {
+      id: `eq.${submissionId}`,
+      status: "eq.completed",
+    }),
+    {
+      method: "PATCH",
+      headers: {
+        ...headers(supabase),
+        "content-type": "application/json",
+        prefer: "return=minimal",
+      },
+      body: JSON.stringify({ review_status: reviewStatus }),
     },
   );
 

@@ -22,6 +22,7 @@ const submissions = [
     photographerName: "유가희",
     organizationName: "MPZ 봉사단",
     volunteerPhoneLast4: "1234",
+    reviewStatus: "pending",
     photoCount: 2,
     photos: [
       {
@@ -56,6 +57,7 @@ const submissions = [
     photographerName: "김보미",
     organizationName: "",
     volunteerPhoneLast4: "5678",
+    reviewStatus: "pending",
     photoCount: 3,
     photos: [
       {
@@ -100,6 +102,7 @@ const submissions = [
     photographerName: "이가희",
     organizationName: "",
     volunteerPhoneLast4: "9999",
+    reviewStatus: "completed",
     photoCount: 1,
     photos: [
       {
@@ -154,18 +157,14 @@ describe("PhotoAdminClient", () => {
     render(<PhotoAdminClient />);
 
     await screen.findByRole("heading", { name: "초코" });
-    expect(
-      screen.getByRole("heading", { name: "마롱" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "마롱" })).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "콩이" }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "처리완료" }));
 
-    expect(
-      screen.getByRole("heading", { name: "콩이" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "콩이" })).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "마롱" }),
     ).not.toBeInTheDocument();
@@ -366,5 +365,36 @@ describe("PhotoAdminClient", () => {
     expect(
       within(updatedDialog).getByAltText("초코 1번째 사진 크게 보기"),
     ).toHaveAttribute("src", "https://example.com/choco-1.jpg");
+  });
+
+  it("moves a submission to completed only after the review completion button is clicked", async () => {
+    const fetchMock = setupFetch();
+    sessionStorage.setItem("mpz-admin-token", token);
+    render(<PhotoAdminClient />);
+    await screen.findByRole("heading", { name: "초코" });
+
+    fireEvent.click(screen.getByRole("button", { name: "초코 업로드 처리완료" }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "초코" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/photo-submissions/review-status",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          submissionId: "submission-2",
+          reviewStatus: "completed",
+        }),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "처리완료" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "초코" }),
+    ).toBeInTheDocument();
   });
 });
