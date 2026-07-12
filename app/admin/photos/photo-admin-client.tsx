@@ -12,6 +12,7 @@ type AdminPhotoFile = {
   id: string;
   photoIndex: number;
   signedUrl: string;
+  thumbnailUrl: string;
   originalFileName: string;
   byteSize: number;
   selectedForPromotion: boolean;
@@ -658,9 +659,11 @@ export function PhotoAdminClient() {
                           {/* Signed Supabase URLs are short-lived external URLs, so a plain image keeps this preview path configuration-free. */}
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={photo.signedUrl}
+                            src={photo.thumbnailUrl || photo.signedUrl}
                             alt={`${submission.animalName} ${photo.photoIndex + 1}번째 사진`}
                             className="aspect-square w-full object-cover transition hover:scale-[1.02]"
+                            loading="lazy"
+                            decoding="async"
                           />
                         </button>
                         <div className="space-y-2 p-3">

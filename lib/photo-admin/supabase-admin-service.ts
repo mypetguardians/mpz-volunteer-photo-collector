@@ -1,5 +1,11 @@
 const DEFAULT_BUCKET = "volunteer-photos";
 const SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60;
+const ADMIN_THUMBNAIL_TRANSFORM = {
+  width: 360,
+  height: 360,
+  resize: "cover",
+  quality: 60,
+} as const;
 
 type SupabaseAdminConfig = {
   url: string;
@@ -40,6 +46,7 @@ export type AdminPhotoFile = {
   id: string;
   photoIndex: number;
   signedUrl: string;
+  thumbnailUrl: string;
   originalFileName: string;
   byteSize: number;
   selectedForPromotion: boolean;
@@ -126,6 +133,7 @@ function isMissingVolunteerPhoneColumn(errorText: string): boolean {
 async function createSignedUrls(
   supabase: SupabaseAdminConfig,
   storagePaths: string[],
+  transform?: typeof ADMIN_THUMBNAIL_TRANSFORM,
 ): Promise<Map<string, string>> {
   if (storagePaths.length === 0) return new Map();
 
@@ -140,6 +148,7 @@ async function createSignedUrls(
       body: JSON.stringify({
         expiresIn: SIGNED_URL_EXPIRES_IN_SECONDS,
         paths: storagePaths,
+        ...(transform ? { transform } : {}),
       }),
     },
   );
@@ -228,6 +237,11 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
     supabase,
     files.map((file) => file.storage_path),
   );
+  const thumbnailUrls = await createSignedUrls(
+    supabase,
+    files.map((file) => file.storage_path),
+    ADMIN_THUMBNAIL_TRANSFORM,
+  );
 
   return submissions.map((submission) => ({
     id: submission.id,
@@ -244,6 +258,10 @@ export async function listAdminSubmissions(): Promise<AdminSubmission[]> {
       id: file.id,
       photoIndex: file.photo_index,
       signedUrl: signedUrls.get(file.storage_path) || "",
+      thumbnailUrl:
+        thumbnailUrls.get(file.storage_path) ||
+        signedUrls.get(file.storage_path) ||
+        "",
       originalFileName: file.original_file_name,
       byteSize: file.byte_size,
       selectedForPromotion: file.selected_for_promotion,

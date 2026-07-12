@@ -28,6 +28,7 @@ const submissions = [
         id: "photo-1",
         photoIndex: 0,
         signedUrl: "https://example.com/marong-1.jpg",
+        thumbnailUrl: "https://example.com/marong-1-thumb.jpg",
         originalFileName: "marong-1.jpg",
         byteSize: 1024,
         selectedForPromotion: false,
@@ -37,6 +38,7 @@ const submissions = [
         id: "photo-2",
         photoIndex: 1,
         signedUrl: "https://example.com/marong-2.jpg",
+        thumbnailUrl: "https://example.com/marong-2-thumb.jpg",
         originalFileName: "marong-2.jpg",
         byteSize: 2048,
         selectedForPromotion: true,
@@ -60,6 +62,7 @@ const submissions = [
         id: "photo-3",
         photoIndex: 0,
         signedUrl: "https://example.com/choco-1.jpg",
+        thumbnailUrl: "https://example.com/choco-1-thumb.jpg",
         originalFileName: "choco-1.jpg",
         byteSize: 3 * 1024 * 1024,
         selectedForPromotion: false,
@@ -83,6 +86,7 @@ const submissions = [
         id: "photo-4",
         photoIndex: 0,
         signedUrl: "https://example.com/kongi-1.jpg",
+        thumbnailUrl: "https://example.com/kongi-1-thumb.jpg",
         originalFileName: "kongi-1.jpg",
         byteSize: 4096,
         selectedForPromotion: true,
@@ -262,6 +266,10 @@ describe("PhotoAdminClient", () => {
     await screen.findByRole("heading", { name: "초코" });
     fireEvent.click(screen.getByRole("button", { name: "전체보기" }));
     await screen.findByRole("heading", { name: "마롱" });
+
+    expect(
+      screen.getByAltText("마롱 1번째 사진"),
+    ).toHaveAttribute("src", "https://example.com/marong-1-thumb.jpg");
 
     fireEvent.click(screen.getByRole("button", { name: "marong-1.jpg 크게 보기" }));
 

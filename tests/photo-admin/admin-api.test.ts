@@ -98,6 +98,18 @@ describe("photo admin API routes", () => {
               `/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_02.jpg?token=signed-2`,
           },
         ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/render/image/authenticated/original/2026-07-11/${submissionId}/photo_01.jpg?token=thumb-1`,
+          },
+          {
+            signedURL:
+              `/object/sign/volunteer-photos/render/image/authenticated/original/2026-07-11/${submissionId}/photo_02.jpg?token=thumb-2`,
+          },
+        ]),
       );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -120,11 +132,15 @@ describe("photo admin API routes", () => {
               id: photoFileId,
               signedUrl:
                 `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_01.jpg?token=signed-1`,
+              thumbnailUrl:
+                `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/render/image/authenticated/original/2026-07-11/${submissionId}/photo_01.jpg?token=thumb-1`,
             },
             {
               id: secondPhotoFileId,
               signedUrl:
                 `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/original/2026-07-11/${submissionId}/photo_02.jpg?token=signed-2`,
+              thumbnailUrl:
+                `https://example.supabase.co/storage/v1/object/sign/volunteer-photos/render/image/authenticated/original/2026-07-11/${submissionId}/photo_02.jpg?token=thumb-2`,
             },
           ],
         },
@@ -133,7 +149,7 @@ describe("photo admin API routes", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
       "/rest/v1/photo_submissions",
     );
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(String(fetchMock.mock.calls[2]?.[0])).toContain(
       "/storage/v1/object/sign/volunteer-photos",
     );
@@ -143,6 +159,22 @@ describe("photo admin API routes", () => {
         `original/2026-07-11/${submissionId}/photo_01.jpg`,
         `original/2026-07-11/${submissionId}/photo_02.jpg`,
       ],
+    });
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain(
+      "/storage/v1/object/sign/volunteer-photos",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[3]?.[1]?.body))).toEqual({
+      expiresIn: 3600,
+      paths: [
+        `original/2026-07-11/${submissionId}/photo_01.jpg`,
+        `original/2026-07-11/${submissionId}/photo_02.jpg`,
+      ],
+      transform: {
+        width: 360,
+        height: 360,
+        resize: "cover",
+        quality: 60,
+      },
     });
   });
 
