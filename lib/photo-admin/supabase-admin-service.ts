@@ -1,3 +1,5 @@
+import { createWatermarkedJpeg } from "./watermark";
+
 const DEFAULT_BUCKET = "volunteer-photos";
 const SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60;
 const ADMIN_THUMBNAIL_TRANSFORM = {
@@ -43,6 +45,11 @@ type PhotoFileRow = {
   watermarked_storage_path: string | null;
 };
 
+type SubmissionWatermarkRow = Pick<
+  SubmissionRow,
+  "photographer_name" | "organization_name"
+>;
+
 export type AdminPhotoFile = {
   id: string;
   photoIndex: number;
@@ -81,6 +88,10 @@ export type SetSubmissionReviewStatusInput = {
   reviewStatus: ReviewStatus;
 };
 
+export type SetSubmissionReviewStatusResult = {
+  watermarkedPhotoIds: string[];
+};
+
 function config(): SupabaseAdminConfig {
   const url = process.env.SUPABASE_URL;
   const apiKey =
@@ -117,6 +128,14 @@ async function assertOk(response: Response): Promise<void> {
   }
 }
 
+async function readBytes(response: Response): Promise<Buffer> {
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+
+  return Buffer.from(await response.arrayBuffer());
+}
+
 function restUrl(path: string, params: Record<string, string>): string {
   const supabase = config();
   const searchParams = new URLSearchParams(params);
@@ -144,6 +163,18 @@ function isMissingReviewStatusColumn(errorText: string): boolean {
     errorText.includes("review_status") &&
     (errorText.includes("column") || errorText.includes("schema cache"))
   );
+}
+
+function watermarkedPathFor(storagePath: string): string {
+  const path = storagePath.startsWith("original/")
+    ? storagePath.replace(/^original\//, "watermarked/")
+    : `watermarked/${storagePath}`;
+
+  if (/\.[a-z0-9]+$/i.test(path)) {
+    return path.replace(/\.[a-z0-9]+$/i, "_watermarked.jpg");
+  }
+
+  return `${path}_watermarked.jpg`;
 }
 
 async function createSignedUrls(
@@ -349,8 +380,14 @@ export async function setPhotoSelection({
 export async function setSubmissionReviewStatus({
   submissionId,
   reviewStatus,
-}: SetSubmissionReviewStatusInput): Promise<void> {
+}: SetSubmissionReviewStatusInput): Promise<SetSubmissionReviewStatusResult> {
   const supabase = config();
+
+  const watermarkedPhotoIds =
+    reviewStatus === "completed"
+      ? await generateWatermarksForSelectedPhotos(supabase, submissionId)
+      : [];
+
   const updateResponse = await fetch(
     restUrl("photo_submissions", {
       id: `eq.${submissionId}`,
@@ -368,4 +405,162 @@ export async function setSubmissionReviewStatus({
   );
 
   await assertOk(updateResponse);
+
+  return { watermarkedPhotoIds };
+}
+
+async function fetchSubmissionForWatermark(
+  supabase: SupabaseAdminConfig,
+  submissionId: string,
+): Promise<SubmissionWatermarkRow> {
+  const response = await fetch(
+    restUrl("photo_submissions", {
+      select: "photographer_name,organization_name",
+      id: `eq.${submissionId}`,
+      status: "eq.completed",
+      limit: "1",
+    }),
+    { headers: headers(supabase) },
+  );
+  const [submission] = await readJson<SubmissionWatermarkRow[]>(response);
+
+  if (!submission) {
+    throw new Error("submission not found");
+  }
+
+  return submission;
+}
+
+async function fetchSelectedOriginalPhotos(
+  supabase: SupabaseAdminConfig,
+  submissionId: string,
+): Promise<PhotoFileRow[]> {
+  const response = await fetch(
+    restUrl("photo_files", {
+      select:
+        "id,submission_id,created_at,photo_index,storage_bucket,storage_path,original_file_name,content_type,byte_size,selected_for_promotion,watermark_status,watermarked_storage_path",
+      submission_id: `eq.${submissionId}`,
+      variant: "eq.original",
+      selected_for_promotion: "eq.true",
+      order: "photo_index.asc",
+    }),
+    { headers: headers(supabase) },
+  );
+
+  return readJson<PhotoFileRow[]>(response);
+}
+
+async function updateOriginalWatermarkStatus(
+  supabase: SupabaseAdminConfig,
+  photoFileId: string,
+  body: {
+    watermark_status: "processing" | "completed" | "failed";
+    watermarked_storage_path?: string;
+  },
+): Promise<void> {
+  const response = await fetch(
+    restUrl("photo_files", {
+      id: `eq.${photoFileId}`,
+      variant: "eq.original",
+    }),
+    {
+      method: "PATCH",
+      headers: {
+        ...headers(supabase),
+        "content-type": "application/json",
+        prefer: "return=minimal",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+
+  await assertOk(response);
+}
+
+async function downloadStorageObject(
+  supabase: SupabaseAdminConfig,
+  storagePath: string,
+): Promise<Buffer> {
+  const response = await fetch(
+    `${supabase.url}/storage/v1/object/${supabase.bucket}/${storagePath}`,
+    { headers: headers(supabase) },
+  );
+
+  return readBytes(response);
+}
+
+async function uploadWatermarkedObject(
+  supabase: SupabaseAdminConfig,
+  storagePath: string,
+  bytes: Buffer,
+): Promise<void> {
+  const response = await fetch(
+    `${supabase.url}/storage/v1/object/${supabase.bucket}/${storagePath}`,
+    {
+      method: "POST",
+      headers: {
+        ...headers(supabase),
+        "content-type": "image/jpeg",
+        "x-upsert": "true",
+      },
+      body: new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }),
+    },
+  );
+
+  await assertOk(response);
+}
+
+async function generateWatermarksForSelectedPhotos(
+  supabase: SupabaseAdminConfig,
+  submissionId: string,
+): Promise<string[]> {
+  const [submission, photos] = await Promise.all([
+    fetchSubmissionForWatermark(supabase, submissionId),
+    fetchSelectedOriginalPhotos(supabase, submissionId),
+  ]);
+  const generatedPhotoIds: string[] = [];
+
+  for (const photo of photos) {
+    if (
+      photo.watermark_status === "completed" &&
+      photo.watermarked_storage_path
+    ) {
+      continue;
+    }
+
+    try {
+      await updateOriginalWatermarkStatus(supabase, photo.id, {
+        watermark_status: "processing",
+      });
+
+      const originalBytes = await downloadStorageObject(
+        supabase,
+        photo.storage_path,
+      );
+      const watermarkedBytes = await createWatermarkedJpeg({
+        source: originalBytes,
+        organizationName: submission.organization_name,
+        photographerName: submission.photographer_name,
+      });
+      const watermarkedStoragePath = watermarkedPathFor(photo.storage_path);
+
+      await uploadWatermarkedObject(
+        supabase,
+        watermarkedStoragePath,
+        watermarkedBytes,
+      );
+      await updateOriginalWatermarkStatus(supabase, photo.id, {
+        watermark_status: "completed",
+        watermarked_storage_path: watermarkedStoragePath,
+      });
+      generatedPhotoIds.push(photo.id);
+    } catch (error) {
+      await updateOriginalWatermarkStatus(supabase, photo.id, {
+        watermark_status: "failed",
+      });
+      throw error;
+    }
+  }
+
+  return generatedPhotoIds;
 }

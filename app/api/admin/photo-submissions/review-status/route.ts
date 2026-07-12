@@ -14,8 +14,10 @@ export async function POST(request: Request) {
   if (authResponse) return authResponse;
 
   try {
-    await setSubmissionReviewStatus(reviewStatusSchema.parse(await request.json()));
-    return NextResponse.json({ ok: true });
+    const result = await setSubmissionReviewStatus(
+      reviewStatusSchema.parse(await request.json()),
+    );
+    return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     console.error("Failed to update admin submission review status", error);
     const status =

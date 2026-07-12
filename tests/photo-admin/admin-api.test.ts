@@ -1,5 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const sharpMock = vi.hoisted(() => {
+  const pipeline = {
+    rotate: vi.fn(),
+    metadata: vi.fn(),
+    composite: vi.fn(),
+    jpeg: vi.fn(),
+    toBuffer: vi.fn(),
+  };
+  const sharp = vi.fn();
+
+  return { pipeline, sharp };
+});
+
+vi.mock("sharp", () => ({
+  default: sharpMock.sharp,
+}));
+
 import { POST as selectionPost } from "@/app/api/admin/photo-files/selection/route";
 import { POST as reviewStatusPost } from "@/app/api/admin/photo-submissions/review-status/route";
 import { GET as submissionsGet } from "@/app/api/admin/photo-submissions/route";
@@ -15,11 +32,25 @@ describe("photo admin API routes", () => {
     process.env.SUPABASE_URL = "https://example.supabase.co";
     process.env.SUPABASE_ADMIN_KEY = "supabase-admin-key";
     process.env.SUPABASE_STORAGE_BUCKET = "volunteer-photos";
+    sharpMock.pipeline.rotate.mockReturnValue(sharpMock.pipeline);
+    sharpMock.pipeline.metadata.mockResolvedValue({ width: 1200, height: 900 });
+    sharpMock.pipeline.composite.mockReturnValue(sharpMock.pipeline);
+    sharpMock.pipeline.jpeg.mockReturnValue(sharpMock.pipeline);
+    sharpMock.pipeline.toBuffer.mockResolvedValue(
+      Buffer.from("watermarked-image"),
+    );
+    sharpMock.sharp.mockReturnValue(sharpMock.pipeline);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    sharpMock.sharp.mockReset();
+    sharpMock.pipeline.rotate.mockReset();
+    sharpMock.pipeline.metadata.mockReset();
+    sharpMock.pipeline.composite.mockReset();
+    sharpMock.pipeline.jpeg.mockReset();
+    sharpMock.pipeline.toBuffer.mockReset();
     delete process.env.MPZ_ADMIN_TOKEN;
     delete process.env.SUPABASE_ADMIN_KEY;
   });
@@ -210,12 +241,48 @@ describe("photo admin API routes", () => {
     });
   });
 
-  it("marks submissions as review completed", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(null, {
-        status: 204,
-      }),
-    );
+  it("generates watermarked files before marking submissions as review completed", async () => {
+    const originalStoragePath = `original/2026-07-11/${submissionId}/photo_02.jpg`;
+    const watermarkedStoragePath =
+      `watermarked/2026-07-11/${submissionId}/photo_02_watermarked.jpg`;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            photographer_name: "유가희",
+            organization_name: "단체",
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            id: secondPhotoFileId,
+            submission_id: submissionId,
+            created_at: "2026-07-11T14:00:31.000Z",
+            photo_index: 1,
+            storage_bucket: "volunteer-photos",
+            storage_path: originalStoragePath,
+            original_file_name: "marong-2.jpg",
+            content_type: "image/jpeg",
+            byte_size: 5678,
+            selected_for_promotion: true,
+            watermark_status: "requested",
+            watermarked_storage_path: null,
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await reviewStatusPost(
@@ -233,8 +300,31 @@ describe("photo admin API routes", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("PATCH");
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    await expect(response.json()).resolves.toEqual({
+      ok: true,
+      watermarkedPhotoIds: [secondPhotoFileId],
+    });
+    expect(sharpMock.sharp).toHaveBeenCalled();
+    expect(fetchMock.mock.calls[2]?.[1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+      watermark_status: "processing",
+    });
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain(
+      `/storage/v1/object/volunteer-photos/${originalStoragePath}`,
+    );
+    expect(fetchMock.mock.calls[4]?.[1]?.method).toBe("POST");
+    expect(fetchMock.mock.calls[4]?.[1]?.headers).toMatchObject({
+      "x-upsert": "true",
+    });
+    expect(String(fetchMock.mock.calls[4]?.[0])).toContain(
+      `/storage/v1/object/volunteer-photos/${watermarkedStoragePath}`,
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[5]?.[1]?.body))).toEqual({
+      watermark_status: "completed",
+      watermarked_storage_path: watermarkedStoragePath,
+    });
+    expect(fetchMock.mock.calls[6]?.[1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetchMock.mock.calls[6]?.[1]?.body))).toEqual({
       review_status: "completed",
     });
   });
